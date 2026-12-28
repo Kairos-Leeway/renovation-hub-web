@@ -492,6 +492,9 @@ html, body {
   min-height: 0;
   overflow-x: auto;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-x pan-y;
 }
 .col-resize-handle {
   position: absolute;
@@ -1044,12 +1047,22 @@ tr:hover td { background: #f8fafc; }
     overflow-y: visible;
     padding: 66px 12px 76px;
   }
-  .page-fill, .scroll-region, .table-card-fill {
+  .page-fill, .scroll-region {
     overflow: visible;
     min-height: auto;
   }
+  .table-card-fill {
+    overflow: hidden;
+    min-height: 0;
+    max-height: calc(100dvh - 220px);
+  }
   .table-wrap {
-    max-height: none;
+    max-height: calc(100dvh - 230px);
+    overflow-x: auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-x pan-y;
   }
   .bottom-nav {
     display: grid;
