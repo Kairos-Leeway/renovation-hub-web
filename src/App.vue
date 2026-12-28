@@ -1,0 +1,773 @@
+<script setup>
+import { ref, computed, onMounted, nextTick } from 'vue'
+import { LayoutDashboard, Sparkles, FileText, X, Settings2, Home, FolderOpen, KeyRound, LogOut, Ticket, LayoutTemplate, Share2, ChevronDown, Check } from 'lucide-vue-next'
+import { resolveMenuIcon } from './menuIcons.js'
+import { api, fmtMoney, getToken, setToken, setOnUnauthorized } from './api.js'
+import { parseExtra, evalColumnFormula } from './templateUtils.js'
+import AuthView from './components/AuthView.vue'
+import PublicShareView from './components/PublicShareView.vue'
+import DashboardView from './components/DashboardView.vue'
+import ExtCostView from './components/ExtCostView.vue'
+import DeviceView from './components/DeviceView.vue'
+import DocView from './components/DocView.vue'
+import AiView from './components/AiView.vue'
+import ReportView from './components/ReportView.vue'
+import ItemModal from './components/ItemModal.vue'
+import CategoryModal from './components/CategoryModal.vue'
+import GroupModal from './components/GroupModal.vue'
+import TemplateModal from './components/TemplateModal.vue'
+import ShareModal from './components/ShareModal.vue'
+import HouseModal from './components/HouseModal.vue'
+import SpendPill from './components/SpendPill.vue'
+import InviteModal from './components/InviteModal.vue'
+import Lightbox from './components/Lightbox.vue'
+import ConfirmDialog from './components/ConfirmDialog.vue'
+import { askConfirm } from './confirm.js'
+
+const shareToken = ref(new URLSearchParams(window.location.search).get('share') || '')
+const currentUser = ref(null)
+const authReady = ref(false)
+
+const activeTab = ref('dash')
+const highlightItemId = ref(null)
+let highlightTimer = null
+const houses = ref([])
+const activeHouseId = ref(Number(localStorage.getItem('reno_active_house_id')) || null)
+const summary = ref(null)
+const groups = ref([])
+const templates = ref([])
+const categories = ref([])
+const allItems = ref([])
+const changeLogs = ref([])
+const loading = ref(false)
+
+const modalVisible = ref(false)
+const editingItem = ref(null)
+const modalDefaultGroup = ref('DEVICE')
+const catModalVisible = ref(false)
+const catDefaultGroup = ref('DEVICE')
+const groupModalVisible = ref(false)
+const templateModalVisible = ref(false)
+const shareModalVisible = ref(false)
+const houseModalVisible = ref(false)
+const houseMenuOpen = ref(false)
+const spendPopoverOpen = ref(false)
+const userMenuOpen = ref(false)
+let spendHideTimer = null
+
+function openSpendPopover() {
+  clearTimeout(spendHideTimer)
+  spendPopoverOpen.value = true
+  houseMenuOpen.value = false
+  userMenuOpen.value = false
+}
+
+function scheduleHideSpendPopover() {
+  clearTimeout(spendHideTimer)
+  spendHideTimer = setTimeout(() => {
+    spendPopoverOpen.value = false
+  }, 180)
+}
+const inviteModalVisible = ref(false)
+const pwdModalVisible = ref(false)
+const pwdForm = ref({ oldPassword: '', newPassword: '' })
+const previewImg = ref(null)
+
+const logModalVisible = ref(false)
+const logForm = ref({ scope: '', oldPlan: '', oldPrice: '', newPlan: '', newPrice: '', note: '' })
+
+const toast = ref({ show: false, text: '', type: 'info' })
+let toastTimer = null
+
+const isAdmin = computed(() => currentUser.value?.role === 'ADMIN')
+const currentHouse = computed(() => houses.value.find(h => h.id === activeHouseId.value) || houses.value[0] || null)
+const currentHouseName = computed(() => currentHouse.value?.name || '我的装修项目')
+
+const navItems = computed(() => {
+  const dynamic = groups.value.map(g => ({
+    id: 'grp:' + g.code,
+    code: g.code,
+    label: g.name.slice(0, 4),
+    full: g.name,
+    viewType: g.viewType || 'TABLE',
+    icon: resolveMenuIcon(g.icon, g.viewType)
+  }))
+  return [
+    { id: 'dash', label: '总览', full: '预算总览', icon: LayoutDashboard },
+    ...dynamic,
+    { id: 'docs', label: '文档', full: '文档与图纸', icon: FolderOpen },
+    { id: 'ai', label: 'AI 助手', full: 'AI 助手', icon: Sparkles },
+    { id: 'report', label: 'PDF', full: '变更与 PDF', icon: FileText }
+  ]
+})
+
+const activeGroup = computed(() => {
+  if (!activeTab.value.startsWith('grp:')) return null
+  const code = activeTab.value.slice(4)
+  return groups.value.find(g => g.code === code) || null
+})
+
+const activeGroupTemplate = computed(() => {
+  const tid = activeGroup.value?.templateId
+  if (!tid) return null
+  return templates.value.find(t => t.id === tid) || null
+})
+
+const SECTION_COLORS = ['#38bdf8', '#4ade80', '#fbbf24', '#c084fc', '#fb7185', '#2dd4bf']
+
+function itemTotalForGroup(item, tpl) {
+  const settlementCols = (tpl?.columns || []).filter(c => c.isSettlement && (c.type === 'money' || c.type === 'formula'))
+  if (settlementCols.length) {
+    let sum = 0
+    let hasVal = false
+    const ex = parseExtra(item.extraJson)
+    for (const col of settlementCols) {
+      const val = col.type === 'formula' ? evalColumnFormula(col, item) : Number(ex[col.key])
+      if (val !== null && val !== undefined && Number.isFinite(val)) {
+        sum += val
+        hasVal = true
+      }
+    }
+    if (hasVal) return sum
+  }
+  return Number(item.effectiveTotal || 0)
+}
+
+const groupSpendStats = computed(() => {
+  return groups.value.map((g, idx) => {
+    const tpl = g.templateId ? templates.value.find(t => t.id === g.templateId) : null
+    const list = allItems.value.filter(i => i.itemGroup === g.code)
+    let total = 0
+    let paid = 0
+    let remaining = 0
+    for (const it of list) {
+      const t = itemTotalForGroup(it, tpl)
+      const p = Number(it.paidAmount || 0)
+      total += t
+      paid += p
+      remaining += Math.max(t - p, 0)
+    }
+    const pct = total > 0 ? Math.min(100, (paid / total) * 100) : 0
+    const hasSettlement = (tpl?.columns || []).some(c => c.isSettlement && (c.type === 'money' || c.type === 'formula'))
+    return {
+      code: g.code,
+      name: g.name,
+      total,
+      paid,
+      remaining,
+      pct,
+      hasSettlement,
+      color: SECTION_COLORS[idx % SECTION_COLORS.length]
+    }
+  })
+})
+
+const overallTotal = computed(() => groupSpendStats.value.reduce((s, g) => s + g.total, 0))
+const overallPaid = computed(() => groupSpendStats.value.reduce((s, g) => s + g.paid, 0))
+const remainingAmount = computed(() => groupSpendStats.value.reduce((s, g) => s + g.remaining, 0))
+const paidPct = computed(() => {
+  if (overallTotal.value <= 0) return 0
+  return Math.min(100, (overallPaid.value / overallTotal.value) * 100)
+})
+
+const activeGroupItems = computed(() => {
+  if (!activeGroup.value) return []
+  return allItems.value.filter(i => i.itemGroup === activeGroup.value.code)
+})
+
+const extItems = computed(() => {
+  const devCodes = new Set(
+    groups.value
+      .filter(g => g.code === 'DEVICE' || g.code === 'HARDWARE' || g.viewType === 'CARD')
+      .map(g => g.code)
+  )
+  return allItems.value.filter(i => !devCodes.has(i.itemGroup))
+})
+const deviceItems = computed(() => {
+  const devCodes = new Set(
+    groups.value
+      .filter(g => g.code === 'DEVICE' || g.code === 'HARDWARE' || g.viewType === 'CARD')
+      .map(g => g.code)
+  )
+  return allItems.value.filter(i => devCodes.has(i.itemGroup))
+})
+
+function notify(text, type = 'info') {
+  toast.value = { show: true, text, type }
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { toast.value.show = false }, 3200)
+}
+
+setOnUnauthorized(() => {
+  currentUser.value = null
+})
+
+async function onAuthenticated(user) {
+  currentUser.value = user
+  activeHouseId.value = null
+  activeTab.value = 'dash'
+  await refreshAll()
+}
+
+async function logout() {
+  try { await api.logout() } catch {}
+  setToken('')
+  currentUser.value = null
+}
+
+async function submitChangePwd() {
+  try {
+    await api.changePassword(pwdForm.value)
+    pwdModalVisible.value = false
+    pwdForm.value = { oldPassword: '', newPassword: '' }
+    notify('密码已修改', 'success')
+  } catch (e) {
+    notify(e.message, 'error')
+  }
+}
+
+async function loadHouses(selectId = null) {
+  const list = await api.listHouses()
+  houses.value = list
+  if (selectId && list.some(h => h.id === selectId)) {
+    activeHouseId.value = selectId
+  } else if (!activeHouseId.value || !list.some(h => h.id === activeHouseId.value)) {
+    activeHouseId.value = list[0]?.id || null
+  }
+  if (activeHouseId.value) {
+    localStorage.setItem('reno_active_house_id', String(activeHouseId.value))
+  }
+}
+
+async function refreshAll(selectHouseId = null) {
+  if (!currentUser.value) return
+  loading.value = true
+  try {
+    await loadHouses(selectHouseId)
+    const hid = activeHouseId.value
+    const [sum, grps, tpls, cats, items, logs] = await Promise.all([
+      api.getSummary(hid),
+      api.listGroups(hid),
+      api.listTemplates(hid),
+      api.listCategories(hid),
+      api.listItems({ houseId: hid }),
+      api.listChangeLogs(hid)
+    ])
+    summary.value = sum
+    groups.value = grps
+    templates.value = tpls
+    categories.value = cats
+    allItems.value = items
+    changeLogs.value = logs
+    if (activeTab.value.startsWith('grp:') && !grps.some(g => g.code === activeTab.value.slice(4))) {
+      activeTab.value = 'dash'
+    }
+  } catch (e) {
+    if (currentUser.value) notify('加载数据失败：' + e.message, 'error')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function switchHouse(id) {
+  activeHouseId.value = Number(id)
+  localStorage.setItem('reno_active_house_id', String(activeHouseId.value))
+  activeTab.value = 'dash'
+  await refreshAll(activeHouseId.value)
+}
+
+function handleGoto(tab) {
+  if (tab === 'ext') {
+    const firstTable = groups.value.find(g => g.viewType !== 'CARD')
+    if (firstTable) activeTab.value = 'grp:' + firstTable.code
+  } else if (tab === 'device') {
+    const firstCard = groups.value.find(g => g.viewType === 'CARD')
+    if (firstCard) activeTab.value = 'grp:' + firstCard.code
+  } else {
+    activeTab.value = tab
+  }
+}
+
+function openAdd(group) {
+  editingItem.value = null
+  modalDefaultGroup.value = group
+  modalVisible.value = true
+}
+
+function openEdit(item) {
+  editingItem.value = item
+  modalDefaultGroup.value = item.itemGroup
+  modalVisible.value = true
+}
+
+async function handleLocateItem({ itemGroup, itemId }) {
+  if (itemGroup) {
+    activeTab.value = 'grp:' + itemGroup
+  }
+  highlightItemId.value = null
+  await nextTick()
+  setTimeout(() => {
+    highlightItemId.value = Number(itemId)
+    const el = document.querySelector(`[data-item-id="${itemId}"]`)
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+    clearTimeout(highlightTimer)
+    highlightTimer = setTimeout(() => {
+      highlightItemId.value = null
+    }, 4000)
+  }, 150)
+}
+
+function openManageCats(group) {
+  catDefaultGroup.value = group
+  catModalVisible.value = true
+}
+
+async function handleQuickPrice(item, field, value) {
+  const prev = item[field] ?? null
+  if (prev === value || (prev !== null && value !== null && Number(prev) === Number(value))) return
+  try {
+    const payload = {
+      houseId: activeHouseId.value,
+      itemGroup: item.itemGroup,
+      category: item.category,
+      location: item.location,
+      name: item.name,
+      model: item.model,
+      quantity: Number(item.quantity || 1),
+      unit: item.unit,
+      unitPrice: field === 'unitPrice' ? value : item.unitPrice,
+      paidAmount: field === 'paidAmount' ? value : item.paidAmount,
+      status: item.status,
+      vendorNote: item.vendorNote,
+      bodySize: item.bodySize,
+      cutoutSize: item.cutoutSize,
+      powerWaterGas: item.powerWaterGas,
+      plumbingPos: item.plumbingPos,
+      sourceUrl: item.sourceUrl,
+      remark: item.remark,
+      extraJson: item.extraJson ?? null,
+      sortOrder: item.sortOrder
+    }
+    await api.updateItem(item.id, payload)
+    notify(value === null ? `已清空「${item.name}」的${field === 'paidAmount' ? '已付金额' : '单价'}` : `已更新「${item.name}」金额并重算总价`, 'success')
+    await refreshAll()
+  } catch (e) {
+    notify(e.message, 'error')
+  }
+}
+
+async function handleDelete(item) {
+  if (!(await askConfirm(`确定删除「${item.name}」吗？相关图片也会一并移除。`, { title: '删除项目', danger: true, confirmText: '删除' }))) return
+  try {
+    await api.deleteItem(item.id)
+    notify('已删除', 'success')
+    await refreshAll()
+  } catch (e) {
+    notify(e.message, 'error')
+  }
+}
+
+async function saveLog() {
+  if (!logForm.value.scope.trim()) {
+    notify('请填写空间／品类', 'error')
+    return
+  }
+  try {
+    await api.createChangeLog({
+      houseId: activeHouseId.value,
+      ...logForm.value,
+      oldPrice: logForm.value.oldPrice === '' ? null : Number(logForm.value.oldPrice),
+      newPrice: logForm.value.newPrice === '' ? null : Number(logForm.value.newPrice)
+    })
+    logModalVisible.value = false
+    logForm.value = { scope: '', oldPlan: '', oldPrice: '', newPlan: '', newPrice: '', note: '' }
+    notify('已记录变更', 'success')
+    await refreshAll()
+  } catch (e) {
+    notify(e.message, 'error')
+  }
+}
+
+async function deleteLog(id) {
+  if (!(await askConfirm('确定删除这条变更记录？', { title: '删除记录', danger: true, confirmText: '删除' }))) return
+  try {
+    await api.deleteChangeLog(id)
+    await refreshAll()
+  } catch (e) {
+    notify(e.message, 'error')
+  }
+}
+
+onMounted(async () => {
+  if (shareToken.value) {
+    authReady.value = true
+    return
+  }
+  if (getToken()) {
+    try {
+      currentUser.value = await api.me()
+      await refreshAll()
+    } catch {
+      setToken('')
+      currentUser.value = null
+    }
+  }
+  authReady.value = true
+})
+</script>
+
+<template>
+  <PublicShareView v-if="shareToken" :token="shareToken" />
+
+  <div v-else-if="!authReady" style="min-height:100vh; display:flex; align-items:center; justify-content:center; color:var(--text-muted)">
+    加载中...
+  </div>
+
+  <AuthView v-else-if="!currentUser" @authenticated="onAuthenticated" />
+
+  <div v-else class="app-shell top-nav-shell">
+    <!-- Desktop Floating Top Dock -->
+    <header class="top-dock-wrap no-print">
+      <div class="top-dock">
+        <!-- Left: House Switcher -->
+        <div style="position:relative; flex-shrink:0">
+          <button
+            type="button"
+            class="dock-house-btn"
+            :title="currentHouseName"
+            @click="houseMenuOpen = !houseMenuOpen; spendPopoverOpen = false; userMenuOpen = false"
+          >
+            <Home :size="15" style="color:#7dd3fc; flex-shrink:0" />
+            <span class="dock-house-name">{{ currentHouseName }}</span>
+            <ChevronDown :size="13" style="color:#94a3b8; flex-shrink:0; transition:transform 0.15s" :style="{ transform: houseMenuOpen ? 'rotate(180deg)' : 'none' }" />
+          </button>
+
+          <div v-if="houseMenuOpen" class="dock-popover" style="left:0; width:250px">
+            <button
+              v-for="h in houses"
+              :key="h.id"
+              type="button"
+              class="dock-pop-item"
+              :class="{ active: h.id === activeHouseId }"
+              @click="houseMenuOpen = false; switchHouse(h.id)"
+            >
+              <span style="word-break:break-word">{{ h.name }}</span>
+              <Check v-if="h.id === activeHouseId" :size="13" style="color:#7dd3fc; flex-shrink:0" />
+            </button>
+            <div class="dock-pop-divider"></div>
+            <button
+              type="button"
+              class="dock-pop-item"
+              style="color:#93c5fd"
+              @click="houseMenuOpen = false; houseModalVisible = true"
+            >
+              + 管理／新增房产
+            </button>
+          </div>
+        </div>
+
+        <!-- Center: Segmented Navigation Pill Dock -->
+        <nav class="dock-nav">
+          <button
+            v-for="item in navItems"
+            :key="item.id"
+            class="dock-nav-btn"
+            :class="{ active: activeTab === item.id }"
+            @click="activeTab = item.id; houseMenuOpen = false; spendPopoverOpen = false; userMenuOpen = false"
+          >
+            <component :is="item.icon" :size="15" />
+            <span>{{ item.full }}</span>
+          </button>
+        </nav>
+
+        <!-- Right: Live Progress Pill (hover to view & enter details) + Utility Icons -->
+        <div class="dock-right">
+          <div
+            style="position:relative"
+            @mouseenter="openSpendPopover"
+            @mouseleave="scheduleHideSpendPopover"
+          >
+            <SpendPill
+              :paid="overallPaid"
+              :total="overallTotal"
+              :remaining="remainingAmount"
+              :pct="paidPct"
+              @click="spendPopoverOpen ? (spendPopoverOpen = false) : openSpendPopover()"
+            />
+
+            <div
+              v-if="spendPopoverOpen"
+              class="dock-popover"
+              style="right:0; width:292px; padding:12px"
+              @mouseenter="openSpendPopover"
+              @mouseleave="scheduleHideSpendPopover"
+            >
+              <div class="spend-card-label">
+                <span>实际已付 / 总预算</span>
+                <span class="spend-card-pct num">{{ paidPct.toFixed(1) }}%</span>
+              </div>
+              <div class="sidebar-foot-val num" style="color:#4ade80">¥ {{ fmtMoney(overallPaid) }}</div>
+              <div class="spend-bar">
+                <div class="spend-bar-fill" :style="{ width: `${paidPct}%` }"></div>
+              </div>
+              <div class="spend-rows">
+                <div class="spend-row">
+                  <span style="color:#cbd5e1"><span class="spend-dot" style="background:#94a3b8"></span>总计</span>
+                  <span style="color:#fff; font-weight:600">¥ {{ fmtMoney(overallTotal) }}</span>
+                </div>
+                <div class="spend-row">
+                  <span><span class="spend-dot" style="background:#fbbf24"></span>待付</span>
+                  <span style="color:#fbbf24; font-weight:600">¥ {{ fmtMoney(remainingAmount) }}</span>
+                </div>
+              </div>
+              <div v-if="groupSpendStats.length" class="spend-groups" style="max-height:220px">
+                <div v-for="gs in groupSpendStats" :key="gs.code" class="spend-grp-item">
+                  <div class="spend-grp-head">
+                    <span class="spend-grp-name">{{ gs.name }}<span v-if="gs.hasSettlement" style="color:#fbbf24; margin-left:3px">*</span></span>
+                    <span class="num" :style="{ color: gs.color, fontWeight: 600 }">{{ gs.pct.toFixed(0) }}%</span>
+                  </div>
+                  <div class="spend-grp-bar">
+                    <div class="spend-grp-fill" :style="{ width: `${gs.pct}%`, background: gs.color }"></div>
+                  </div>
+                  <div class="spend-grp-meta num">
+                    <span>已付 ¥{{ fmtMoney(gs.paid) }}</span>
+                    <span>剩 ¥{{ fmtMoney(gs.remaining) }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <button class="dock-icon-btn" title="管理菜单与顺序" @click="groupModalVisible = true"><Settings2 :size="15" /></button>
+          <button class="dock-icon-btn" title="管理视图模板" @click="templateModalVisible = true"><LayoutTemplate :size="15" /></button>
+          <button class="dock-icon-btn" style="color:#7dd3fc" title="只读分享与列权限" @click="shareModalVisible = true"><Share2 :size="15" /></button>
+
+          <div style="position:relative">
+            <button
+              type="button"
+              class="dock-user-btn"
+              :title="currentUser.displayName || currentUser.username"
+              @click="userMenuOpen = !userMenuOpen; houseMenuOpen = false; spendPopoverOpen = false"
+            >
+              {{ (currentUser.displayName || currentUser.username || 'U').slice(0, 1).toUpperCase() }}
+            </button>
+            <div v-if="userMenuOpen" class="dock-popover" style="right:0; width:170px">
+              <div style="padding:6px 10px; font-size:12px; color:#94a3b8; border-bottom:1px solid rgba(255,255,255,0.1); margin-bottom:4px">
+                {{ currentUser.displayName || currentUser.username }}
+              </div>
+              <button v-if="isAdmin" class="dock-pop-item" @click="userMenuOpen = false; inviteModalVisible = true">
+                <span style="display:flex; align-items:center; gap:6px"><Ticket :size="13" /> 邀请码管理</span>
+              </button>
+              <button class="dock-pop-item" @click="userMenuOpen = false; pwdModalVisible = true">
+                <span style="display:flex; align-items:center; gap:6px"><KeyRound :size="13" /> 修改密码</span>
+              </button>
+              <button class="dock-pop-item" style="color:#fca5a5" @click="userMenuOpen = false; logout()">
+                <span style="display:flex; align-items:center; gap:6px"><LogOut :size="13" /> 退出登录</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Mobile Top Header -->
+    <header class="mobile-header">
+      <select
+        :value="activeHouseId"
+        style="background:rgba(255,255,255,0.16); color:#fff; border:none; border-radius:6px; padding:4px 8px; font-size:14px; font-weight:700; font-family:inherit; max-width:58%"
+        @change="switchHouse($event.target.value)"
+      >
+        <option v-for="h in houses" :key="h.id" :value="h.id" style="color:#1e293b">{{ h.name }}</option>
+      </select>
+      <span class="num" style="font-size:14px; font-weight:700">¥ {{ fmtMoney(summary?.grandTotal) }}</span>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-area" @click="houseMenuOpen = false; spendPopoverOpen = false; userMenuOpen = false">
+      <Transition name="page-fade" mode="out-in">
+      <div :key="activeTab" style="display:flex; flex-direction:column; flex:1; min-height:0">
+      <DashboardView v-if="activeTab === 'dash'" :house-name="currentHouseName" :summary="summary" :groups="groups" :items="allItems" @goto="handleGoto" />
+      <template v-else-if="activeGroup">
+        <DeviceView
+          v-if="activeGroup.viewType === 'CARD'"
+          :key="activeHouseId + '-' + activeGroup.code"
+          :group-code="activeGroup.code"
+          :group-name="activeGroup.name"
+          :items="activeGroupItems"
+          :categories="categories"
+          :template="activeGroupTemplate"
+          :highlight-id="highlightItemId"
+          @add="openAdd"
+          @edit="openEdit"
+          @delete="handleDelete"
+          @manage-cats="openManageCats"
+          @quick-price="handleQuickPrice"
+          @preview="img => previewImg = img"
+        />
+        <ExtCostView
+          v-else
+          :key="activeHouseId + '-' + activeGroup.code"
+          :group-code="activeGroup.code"
+          :group-name="activeGroup.name"
+          :items="activeGroupItems"
+          :categories="categories"
+          :template="activeGroupTemplate"
+          :highlight-id="highlightItemId"
+          @add="openAdd"
+          @edit="openEdit"
+          @delete="handleDelete"
+          @manage-cats="openManageCats"
+          @quick-price="handleQuickPrice"
+          @preview="img => previewImg = img"
+        />
+      </template>
+      <DocView
+        v-else-if="activeTab === 'docs'"
+        :house-id="activeHouseId"
+        :house-name="currentHouseName"
+        @notify="notify"
+        @preview="img => previewImg = img"
+        @ai-analyzed="activeTab = 'ai'"
+        @locate-item="handleLocateItem"
+        @items-changed="() => refreshAll()"
+      />
+      <AiView v-else-if="activeTab === 'ai'" @data-changed="() => refreshAll()" @notify="notify" />
+      <ReportView
+        v-else-if="activeTab === 'report'"
+        :house-name="currentHouseName"
+        :summary="summary"
+        :ext-items="extItems"
+        :device-items="deviceItems"
+        :change-logs="changeLogs"
+        @add-log="logModalVisible = true"
+        @delete-log="deleteLog"
+      />
+      </div>
+      </Transition>
+    </main>
+
+    <!-- Mobile Bottom Tab Bar -->
+    <nav class="bottom-nav" :style="{ gridTemplateColumns: `repeat(${Math.min(navItems.length, 5)}, 1fr)` }">
+      <button
+        v-for="item in navItems.slice(0, 5)"
+        :key="item.id"
+        class="bottom-btn"
+        :class="{ active: activeTab === item.id }"
+        @click="activeTab = item.id"
+      >
+        <component :is="item.icon" :size="19" />
+        <span>{{ item.label }}</span>
+      </button>
+    </nav>
+
+    <!-- Modals -->
+    <ItemModal
+      :visible="modalVisible"
+      :house-id="activeHouseId"
+      :item="editingItem"
+      :default-group="modalDefaultGroup"
+      :groups="groups"
+      :categories="categories"
+      :templates="templates"
+      @close="modalVisible = false"
+      @saved="() => refreshAll()"
+      @categories-changed="() => refreshAll()"
+      @preview="img => previewImg = img"
+      @notify="notify"
+    />
+    <HouseModal
+      :visible="houseModalVisible"
+      :houses="houses"
+      :active-house-id="activeHouseId"
+      @close="houseModalVisible = false"
+      @select="switchHouse"
+      @changed="id => refreshAll(id)"
+      @notify="notify"
+    />
+    <GroupModal
+      :visible="groupModalVisible"
+      :house-id="activeHouseId"
+      :groups="groups"
+      :templates="templates"
+      @close="groupModalVisible = false"
+      @manage-templates="templateModalVisible = true"
+      @changed="() => refreshAll()"
+      @notify="notify"
+    />
+    <TemplateModal
+      :visible="templateModalVisible"
+      :house-id="activeHouseId"
+      :templates="templates"
+      @close="templateModalVisible = false"
+      @changed="() => refreshAll()"
+      @notify="notify"
+    />
+    <ShareModal
+      :visible="shareModalVisible"
+      :house-id="activeHouseId"
+      :groups="groups"
+      :templates="templates"
+      @close="shareModalVisible = false"
+      @notify="notify"
+    />
+    <CategoryModal
+      :visible="catModalVisible"
+      :house-id="activeHouseId"
+      :groups="groups"
+      :categories="categories"
+      :default-group="catDefaultGroup"
+      @close="catModalVisible = false"
+      @changed="() => refreshAll()"
+      @notify="notify"
+    />
+    <InviteModal :visible="inviteModalVisible" @close="inviteModalVisible = false" @notify="notify" />
+
+    <!-- Change Password Modal -->
+    <div v-if="pwdModalVisible" class="modal-mask" @click.self="pwdModalVisible = false">
+      <div class="modal-box" style="max-width:380px">
+        <div class="modal-head">
+          <h3>修改登录密码</h3>
+          <button class="btn btn-sm btn-icon" @click="pwdModalVisible = false"><X :size="16" /></button>
+        </div>
+        <div class="modal-body" style="display:flex; flex-direction:column; gap:10px">
+          <div class="form-field"><label>原密码</label><input v-model="pwdForm.oldPassword" type="password" /></div>
+          <div class="form-field"><label>新密码（至少 6 位）</label><input v-model="pwdForm.newPassword" type="password" /></div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn" @click="pwdModalVisible = false">取消</button>
+          <button class="btn btn-primary" @click="submitChangePwd">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Manual Change Log Modal -->
+    <div v-if="logModalVisible" class="modal-mask" @click.self="logModalVisible = false">
+      <div class="modal-box" style="max-width:480px">
+        <div class="modal-head">
+          <h3>新增变更记录</h3>
+          <button class="btn btn-sm btn-icon" @click="logModalVisible = false"><X :size="16" /></button>
+        </div>
+        <div class="modal-body">
+          <div class="form-grid">
+            <div class="form-field full"><label>空间／品类 *</label><input v-model="logForm.scope" placeholder="如：厨房／洗碗机" /></div>
+            <div class="form-field"><label>原方案</label><input v-model="logForm.oldPlan" /></div>
+            <div class="form-field"><label>原价（元）</label><input v-model="logForm.oldPrice" type="number" /></div>
+            <div class="form-field"><label>新方案</label><input v-model="logForm.newPlan" /></div>
+            <div class="form-field"><label>现价（元）</label><input v-model="logForm.newPrice" type="number" /></div>
+            <div class="form-field full"><label>备注</label><textarea v-model="logForm.note" rows="2" /></div>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn" @click="logModalVisible = false">取消</button>
+          <button class="btn btn-primary" @click="saveLog">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <Lightbox :image="previewImg" @close="previewImg = null" />
+    <ConfirmDialog />
+    <div v-if="toast.show" class="toast" :class="toast.type">{{ toast.text }}</div>
+  </div>
+</template>

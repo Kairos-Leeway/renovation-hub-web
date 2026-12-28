@@ -1,0 +1,341 @@
+<script setup>
+import { ref, computed, onMounted } from 'vue'
+import { Lock, Image as ImageIcon, ExternalLink, Search, LayoutGrid, List, FileSpreadsheet, FileText, FileCode, Paperclip } from 'lucide-vue-next'
+import { api, fmtMoney, fmtDiff } from '../api.js'
+import { getListColumns, parseExtra, formatExtraValue } from '../templateUtils.js'
+import Lightbox from './Lightbox.vue'
+
+const props = defineProps({
+  token: { type: String, required: true }
+})
+
+const loading = ref(true)
+const errorMsg = ref('')
+const data = ref(null)
+const activeCode = ref('')
+const viewMode = ref('table')
+const keyword = ref('')
+const previewImg = ref(null)
+
+const allowCols = computed(() => new Set(data.value?.allowColumns || []))
+const allColsAllowed = computed(() => !data.value?.allowColumns?.length)
+const canSee = (key) => allColsAllowed.value || allowCols.value.has(key)
+
+const groups = computed(() => data.value?.groups || [])
+const activeGroup = computed(() => groups.value.find(g => g.code === activeCode.value) || groups.value[0] || null)
+const activeTemplate = computed(() => {
+  const tid = activeGroup.value?.templateId
+  if (!tid) return null
+  return (data.value?.templates || []).find(t => t.id === tid) || null
+})
+const customCols = computed(() => getListColumns(activeTemplate.value))
+
+const allActiveItems = computed(() => {
+  if (!activeGroup.value) return []
+  return (data.value?.items || []).filter(i => i.itemGroup === activeGroup.value.code)
+})
+
+const activeItems = computed(() => {
+  const kw = keyword.value.trim().toLowerCase()
+  if (!kw) return allActiveItems.value
+  return allActiveItems.value.filter(it =>
+    [it.name, it.model, it.category, it.location, it.remark, it.bodySize, it.cutoutSize, it.powerWaterGas]
+      .some(v => (v || '').toLowerCase().includes(kw))
+  )
+})
+
+const groupCountMap = computed(() => {
+  const map = {}
+  for (const it of (data.value?.items || [])) {
+    map[it.itemGroup] = (map[it.itemGroup] || 0) + 1
+  }
+  return map
+})
+
+const summaryStats = computed(() => {
+  let total = 0
+  let paid = 0
+  for (const it of activeItems.value) {
+    total += Number(it.effectiveTotal || 0)
+    paid += Number(it.paidAmount || 0)
+  }
+  return {
+    count: activeItems.value.length,
+    total,
+    paid,
+    remaining: Math.max(total - paid, 0)
+  }
+})
+
+function cellVal(it, col) {
+  return formatExtraValue(col, parseExtra(it.extraJson)[col.key], it)
+}
+
+function attType(att) {
+  const name = (att?.fileName || '').toLowerCase()
+  const ct = (att?.contentType || '').toLowerCase()
+  if (ct.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg)$/.test(name)) return 'image'
+  if (name.endsWith('.pdf') || ct === 'application/pdf') return 'pdf'
+  if (/\.(xlsx?|csv)$/.test(name)) return 'excel'
+  if (/\.(dwg|dxf)$/.test(name)) return 'cad'
+  return 'other'
+}
+
+onMounted(async () => {
+  loading.value = true
+  try {
+    const res = await api.getPublicShare(props.token)
+    data.value = res
+    if (res.groups?.length) {
+      activeCode.value = res.groups[0].code
+      viewMode.value = res.groups[0].viewType === 'CARD' ? 'card' : 'table'
+    }
+  } catch (e) {
+    errorMsg.value = e.message || '分享链接已失效'
+  } finally {
+    loading.value = false
+  }
+})
+</script>
+
+<template>
+  <div style="height:100vh; overflow:hidden; background:#f4f6f9; display:flex; flex-direction:column">
+    <!-- 顶部只读栏 -->
+    <header style="flex-shrink:0; background:#0f172a; color:#fff; padding:10px 20px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; box-shadow:0 2px 10px rgba(15,23,42,0.16)">
+      <div style="display:flex; align-items:center; gap:10px">
+        <span style="display:inline-flex; align-items:center; gap:4px; background:rgba(56,189,248,0.18); border:1px solid rgba(125,211,252,0.3); color:#7dd3fc; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px">
+          <Lock :size="11" /> 只读分享
+        </span>
+        <div>
+          <span style="font-size:15px; font-weight:700">{{ data?.houseName || '装修清单' }}</span>
+          <span v-if="data?.title" style="font-size:12.5px; color:#cbd5e1; margin-left:10px">{{ data.title }}</span>
+        </div>
+      </div>
+      <div v-if="data?.expiresAt" style="font-size:11.5px; color:#94a3b8; background:rgba(255,255,255,0.08); padding:3px 9px; border-radius:6px">
+        有效期至 {{ String(data.expiresAt).slice(0, 10) }}
+      </div>
+    </header>
+
+    <div v-if="loading" style="padding:80px; text-align:center; color:var(--text-muted)">正在加载分享内容...</div>
+
+    <div v-else-if="errorMsg" style="max-width:460px; margin:80px auto; padding:28px; background:#fff; border-radius:14px; border:1px solid var(--border); text-align:center; box-shadow:var(--shadow)">
+      <div style="font-size:16px; font-weight:700; margin-bottom:8px">无法访问该分享</div>
+      <div class="small muted">{{ errorMsg }}</div>
+    </div>
+
+    <main v-else style="width:100%; max-width:100%; margin:0; padding:12px 18px 16px; flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden">
+      <!-- 菜单标签 + 搜索 + 视图切换 -->
+      <div style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:10px">
+        <div class="chips">
+          <button
+            v-for="g in groups"
+            :key="g.code"
+            class="chip"
+            :class="{ active: activeGroup?.code === g.code }"
+            style="padding:5px 12px; font-size:13px"
+            @click="activeCode = g.code"
+          >
+            {{ g.name }}
+            <span style="opacity:0.75; margin-left:3px; font-size:11.5px">({{ groupCountMap[g.code] || 0 }})</span>
+          </button>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
+          <div class="search-box" style="min-width:200px; max-width:240px">
+            <Search :size="14" class="search-icon" />
+            <input v-model="keyword" placeholder="搜索名称 / 型号 / 位置..." style="padding:6px 10px 6px 32px; font-size:12.5px" />
+          </div>
+          <button class="btn btn-sm" :class="{ 'btn-primary': viewMode === 'table' }" @click="viewMode = 'table'">
+            <List :size="13" /> 表格
+          </button>
+          <button class="btn btn-sm" :class="{ 'btn-primary': viewMode === 'card' }" @click="viewMode = 'card'">
+            <LayoutGrid :size="13" /> 卡片
+          </button>
+        </div>
+      </div>
+
+      <!-- 当前菜单汇总条 -->
+      <div class="card" style="flex-shrink:0; padding:9px 16px; margin-bottom:10px; display:flex; align-items:center; flex-wrap:wrap; gap:18px; font-size:13px">
+        <div>
+          <span class="small muted">当前菜单：</span>
+          <strong style="color:var(--primary)">{{ activeGroup?.name }}</strong>
+        </div>
+        <div>
+          <span class="small muted">数量：</span>
+          <strong class="num">{{ summaryStats.count }} 项</strong>
+        </div>
+        <div v-if="canSee('effectiveTotal')">
+          <span class="small muted">计入总价：</span>
+          <strong class="num" style="color:var(--primary)">¥ {{ fmtMoney(summaryStats.total) }}</strong>
+        </div>
+        <div v-if="canSee('paidAmount')">
+          <span class="small muted">已付：</span>
+          <strong class="num" style="color:var(--success)">¥ {{ fmtMoney(summaryStats.paid) }}</strong>
+        </div>
+        <div v-if="canSee('effectiveTotal') && canSee('paidAmount')">
+          <span class="small muted">待付：</span>
+          <strong class="num" style="color:#d97706">¥ {{ fmtMoney(summaryStats.remaining) }}</strong>
+        </div>
+      </div>
+
+      <!-- 卡片视图（内部滚动） -->
+      <div v-if="viewMode === 'card'" class="scroll-region" style="padding-bottom:8px">
+        <div class="device-grid" style="grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:14px">
+        <div v-for="it in activeItems" :key="it.id" class="device-card" style="padding:18px; gap:12px">
+          <div class="device-card-head">
+            <div style="min-width:0; flex:1">
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px">
+                <span v-if="canSee('location') && it.location" class="badge badge-blue">{{ it.location }}</span>
+                <span v-if="canSee('category') && it.category" class="badge badge-slate">{{ it.category }}</span>
+                <span v-if="canSee('status') && it.status" class="badge badge-teal">{{ it.status }}</span>
+              </div>
+              <div class="device-name" style="font-size:16px; line-height:1.4">{{ it.name }}</div>
+              <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; align-items:center">
+                <span v-if="canSee('model') && it.model" class="small muted" style="background:#f1f5f9; padding:2px 7px; border-radius:5px">型号：{{ it.model }}</span>
+                <span v-if="it.quantity != null" class="small bold" style="color:var(--primary)">数量：{{ it.quantity }} {{ it.unit || '' }}</span>
+              </div>
+            </div>
+            <div v-if="canSee('effectiveTotal')" class="device-price num" style="font-size:19px">
+              {{ it.effectiveTotal != null ? '¥' + fmtMoney(it.effectiveTotal) : '—' }}
+            </div>
+          </div>
+
+          <div v-if="canSee('bodySize') || canSee('cutoutSize') || canSee('powerWaterGas') || canSee('plumbingPos') || customCols.length" class="spec-list" style="background:#f8fafc; padding:10px 12px; border-radius:8px; border:1px solid var(--border)">
+            <div v-if="canSee('bodySize') && it.bodySize" class="spec-row"><span class="spec-k" style="min-width:76px">机身尺寸</span><span class="spec-v">{{ it.bodySize }}</span></div>
+            <div v-if="canSee('cutoutSize') && it.cutoutSize" class="spec-row"><span class="spec-k" style="min-width:76px">开孔预留</span><span class="spec-v bold">{{ it.cutoutSize }}</span></div>
+            <div v-if="canSee('powerWaterGas') && it.powerWaterGas" class="spec-row"><span class="spec-k" style="min-width:76px">水电气源</span><span class="spec-v">{{ it.powerWaterGas }}</span></div>
+            <div v-if="canSee('plumbingPos') && it.plumbingPos" class="spec-row"><span class="spec-k" style="min-width:76px">接口位置</span><span class="spec-v">{{ it.plumbingPos }}</span></div>
+            <template v-for="col in customCols" :key="col.key">
+              <div v-if="col.type === 'formula' ? Boolean(col.formula) : (parseExtra(it.extraJson)[col.key] !== undefined && String(parseExtra(it.extraJson)[col.key]).trim() !== '')" class="spec-row">
+                <span class="spec-k" style="min-width:76px">{{ col.label }}</span>
+                <span class="spec-v">{{ cellVal(it, col) }}</span>
+              </div>
+            </template>
+          </div>
+
+          <div v-if="(canSee('vendorNote') && it.vendorNote) || (canSee('remark') && it.remark)" class="small muted" style="line-height:1.5">
+            <div v-if="canSee('vendorNote') && it.vendorNote">渠道：{{ it.vendorNote }}</div>
+            <div v-if="canSee('remark') && it.remark">{{ it.remark }}</div>
+          </div>
+
+          <div v-if="canSee('attachments') && it.attachments?.length" style="display:flex; flex-direction:column; gap:5px">
+            <button
+              v-for="att in it.attachments"
+              :key="att.id"
+              type="button"
+              class="btn btn-sm"
+              style="justify-content:flex-start; text-align:left; height:auto; padding:5px 9px; font-size:12px; word-break:break-all; white-space:normal"
+              @click="previewImg = att"
+            >
+              <FileSpreadsheet v-if="attType(att) === 'excel'" :size="14" style="color:#16a34a; flex-shrink:0" />
+              <FileText v-else-if="attType(att) === 'pdf'" :size="14" style="color:#dc2626; flex-shrink:0" />
+              <FileCode v-else-if="attType(att) === 'cad'" :size="14" style="color:#7c3aed; flex-shrink:0" />
+              <ImageIcon v-else-if="attType(att) === 'image'" :size="14" style="color:#0284c7; flex-shrink:0" />
+              <Paperclip v-else :size="14" style="color:#64748b; flex-shrink:0" />
+              <span>{{ att.fileName }}</span>
+            </button>
+          </div>
+
+          <div v-if="canSee('sourceUrl') && it.sourceUrl" class="device-card-foot">
+            <a :href="it.sourceUrl" target="_blank" class="small" style="color:var(--primary); display:inline-flex; align-items:center; gap:3px; text-decoration:none">
+              <ExternalLink :size="12" /> 官方链接
+            </a>
+          </div>
+        </div>
+        </div>
+      </div>
+
+      <!-- 表格视图（固定高度、内部滚动、表头吸顶） -->
+      <div v-else class="card table-card-fill">
+        <div class="table-wrap">
+          <table style="border-collapse:separate; border-spacing:0; width:100%; min-width:960px">
+            <thead>
+              <tr>
+                <th v-if="canSee('category')" style="min-width:92px; white-space:nowrap">分类</th>
+                <th v-if="canSee('location')" style="min-width:82px; white-space:nowrap">位置</th>
+                <th style="min-width:190px">产品名称</th>
+                <th v-if="canSee('model')" style="min-width:140px">型号 / 规格</th>
+                <th class="td-center" style="min-width:74px; white-space:nowrap">数量</th>
+                <th v-if="canSee('unitPrice')" class="td-right" style="min-width:84px; white-space:nowrap">单价</th>
+                <th v-if="canSee('paidAmount')" class="td-right" style="min-width:84px; white-space:nowrap">已付</th>
+                <th v-if="canSee('effectiveTotal')" class="td-right" style="min-width:90px; white-space:nowrap">计入总价</th>
+                <th v-if="canSee('diffAmount')" class="td-right" style="min-width:92px; white-space:nowrap">差额/待付</th>
+                <th v-for="col in customCols" :key="col.key" :class="{ 'td-right': col.type === 'money' || col.type === 'number' || col.type === 'formula' }" style="min-width:104px; white-space:nowrap">{{ col.label }}</th>
+                <th v-if="canSee('bodySize')" style="min-width:140px">机身尺寸</th>
+                <th v-if="canSee('cutoutSize')" style="min-width:150px">开孔预留</th>
+                <th v-if="canSee('powerWaterGas')" style="min-width:140px">水电气源</th>
+                <th v-if="canSee('plumbingPos')" style="min-width:130px">给排水接口</th>
+                <th v-if="canSee('status')" class="td-center" style="min-width:82px; white-space:nowrap">状态</th>
+                <th v-if="canSee('attachments')" style="min-width:150px">附件</th>
+              </tr>
+            </thead>
+            <Transition name="chip-swap" mode="out-in">
+          <tbody :key="activeCode">
+              <tr v-for="(it, idx) in activeItems" :key="it.id" :style="idx % 2 === 1 ? 'background:#fafcff' : ''">
+                <td v-if="canSee('category')" style="white-space:nowrap"><span class="badge badge-slate">{{ it.category }}</span></td>
+                <td v-if="canSee('location')" class="muted" style="white-space:nowrap">{{ it.location }}</td>
+                <td style="min-width:190px; max-width:280px; line-height:1.45">
+                  <div style="font-weight:600; color:#0f172a">{{ it.name }}</div>
+                  <div v-if="canSee('remark') && it.remark" class="small muted" style="margin-top:3px; line-height:1.4">{{ it.remark }}</div>
+                </td>
+                <td v-if="canSee('model')" class="small" style="color:#334155; line-height:1.4">{{ it.model || '—' }}</td>
+                <td class="td-center num" style="white-space:nowrap">
+                  <span v-if="it.quantity != null" style="font-size:12px; color:var(--primary); background:#eff6ff; padding:2px 7px; border-radius:4px; font-weight:600">
+                    {{ it.quantity }} {{ it.unit || '项' }}
+                  </span>
+                  <span v-else class="muted">—</span>
+                </td>
+                <td v-if="canSee('unitPrice')" class="td-right num" style="white-space:nowrap">{{ it.unitPrice != null ? fmtMoney(it.unitPrice) : '—' }}</td>
+                <td v-if="canSee('paidAmount')" class="td-right num" style="white-space:nowrap; color:var(--success)">{{ it.paidAmount != null ? fmtMoney(it.paidAmount) : '—' }}</td>
+                <td v-if="canSee('effectiveTotal')" class="td-right num price-cell" style="white-space:nowrap">{{ it.effectiveTotal != null ? fmtMoney(it.effectiveTotal) : '—' }}</td>
+                <td v-if="canSee('diffAmount')" class="td-right num" style="white-space:nowrap">
+                  <span v-if="it.diffAmount != null" :class="it.diffAmount > 0 ? 'diff-pos' : (it.diffAmount < 0 ? 'diff-neg' : 'muted')">
+                    {{ it.diffAmount === 0 ? '0' : fmtDiff(it.diffAmount) }}
+                  </span>
+                  <span v-else-if="it.budgetTotal != null && Number(it.budgetTotal) > Number(it.paidAmount || 0)" class="small" style="color:#d97706">
+                    待付 {{ fmtMoney(Number(it.budgetTotal) - Number(it.paidAmount || 0)) }}
+                  </span>
+                  <span v-else class="muted">—</span>
+                </td>
+                <td v-for="col in customCols" :key="col.key" class="small" :class="{ 'td-right num': col.type === 'money' || col.type === 'number' || col.type === 'formula' }" style="line-height:1.45">
+                  {{ cellVal(it, col) }}
+                </td>
+                <td v-if="canSee('bodySize')" class="small" style="line-height:1.45; color:#334155">{{ it.bodySize || '—' }}</td>
+                <td v-if="canSee('cutoutSize')" class="small bold" style="line-height:1.45; color:#0f172a">{{ it.cutoutSize || '—' }}</td>
+                <td v-if="canSee('powerWaterGas')" class="small" style="line-height:1.45; color:#334155">{{ it.powerWaterGas || '—' }}</td>
+                <td v-if="canSee('plumbingPos')" class="small" style="line-height:1.45; color:#334155">{{ it.plumbingPos || '—' }}</td>
+                <td v-if="canSee('status')" class="td-center" style="white-space:nowrap"><span v-if="it.status" class="badge badge-teal">{{ it.status }}</span></td>
+                <td v-if="canSee('attachments')" style="min-width:180px; max-width:260px">
+                  <div v-if="it.attachments?.length" style="display:flex; flex-direction:column; gap:4px">
+                    <button
+                      v-for="att in it.attachments"
+                      :key="att.id"
+                      type="button"
+                      class="btn btn-sm"
+                      style="justify-content:flex-start; text-align:left; height:auto; padding:4px 8px; font-size:11.5px; line-height:1.3; word-break:break-all; white-space:normal"
+                      @click="previewImg = att"
+                    >
+                      <FileSpreadsheet v-if="attType(att) === 'excel'" :size="13" style="color:#16a34a; flex-shrink:0" />
+                      <FileText v-else-if="attType(att) === 'pdf'" :size="13" style="color:#dc2626; flex-shrink:0" />
+                      <FileCode v-else-if="attType(att) === 'cad'" :size="13" style="color:#7c3aed; flex-shrink:0" />
+                      <ImageIcon v-else-if="attType(att) === 'image'" :size="13" style="color:#0284c7; flex-shrink:0" />
+                      <Paperclip v-else :size="13" style="color:#64748b; flex-shrink:0" />
+                      <span>{{ att.fileName }}</span>
+                    </button>
+                  </div>
+                  <span v-else class="muted small">—</span>
+                </td>
+              </tr>
+              <tr v-if="!activeItems.length">
+                <td colspan="14" class="td-center muted" style="padding:40px">暂无可查看项目</td>
+              </tr>
+            </tbody>
+            </Transition>
+          </table>
+        </div>
+      </div>
+    </main>
+
+    <Lightbox :image="previewImg" @close="previewImg = null" />
+  </div>
+</template>

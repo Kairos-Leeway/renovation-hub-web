@@ -1,0 +1,309 @@
+<script setup>
+import { ref, computed } from 'vue'
+import { Plus, Search, Pencil, Trash2, Image as ImageIcon, Settings2, FileSpreadsheet, FileText, FileCode, Paperclip, ExternalLink } from 'lucide-vue-next'
+import { fmtMoney, fmtDiff, fileUrl } from '../api.js'
+import { getAllTemplateColumns, getColRawValue, parseExtra, formatExtraValue } from '../templateUtils.js'
+import { useColResize } from '../useColResize.js'
+import ColSettingsPopover from './ColSettingsPopover.vue'
+
+const props = defineProps({
+  groupCode: { type: String, default: 'EXT_COST' },
+  groupName: { type: String, default: '合同与增项' },
+  items: { type: Array, default: () => [] },
+  categories: { type: Array, default: () => [] },
+  template: { type: Object, default: null },
+  highlightId: { type: Number, default: null }
+})
+const emit = defineEmits(['add', 'edit', 'delete', 'preview', 'manage-cats', 'quick-price'])
+
+const customCols = computed(() => getAllTemplateColumns(props.template))
+const showMoreInfo = computed(() => props.template?.config?.showMoreInfo === true)
+const showSpecs = computed(() => props.template?.config?.showSpecs === true)
+const showAttachCol = computed(() => props.template?.config?.showAttachments !== false)
+const showStatusCol = computed(() => props.template?.config?.showStatus !== false)
+const { hiddenKeys, isColVisible, toggleCol, showAllCols, colStyle, startResize, resetWidths } = useColResize(() => `reno_col_widths_${props.groupCode}`)
+const availableCols = computed(() => {
+  const list = [
+    { key: 'category', label: '分组' },
+    { key: 'location', label: '阶段／区域' },
+    { key: 'name', label: '项目名称' },
+    { key: 'quantity', label: '数量' },
+    { key: 'unitPrice', label: '预算单价' },
+    { key: 'paidAmount', label: '已付金额' },
+    { key: 'effectiveTotal', label: '计入总价' },
+    { key: 'diffAmount', label: '差额 / 待付' }
+  ]
+  if (showMoreInfo.value) {
+    list.push(
+      { key: 'model', label: '型号／规格' },
+      { key: 'vendorNote', label: '渠道说明' },
+      { key: 'sourceUrl', label: '商品链接' },
+      { key: 'remark', label: '备注' }
+    )
+  }
+  if (showSpecs.value) {
+    list.push(
+      { key: 'bodySize', label: '机身尺寸' },
+      { key: 'cutoutSize', label: '开孔／预留' },
+      { key: 'powerWaterGas', label: '水电气源' },
+      { key: 'plumbingPos', label: '给排水接口' }
+    )
+  }
+  for (const col of customCols.value) {
+    list.push({ key: 'c_' + col.key, label: col.label })
+  }
+  if (showStatusCol.value) list.push({ key: 'status', label: '状态' })
+  if (showAttachCol.value) list.push({ key: 'attachments', label: '附件' })
+  return list
+})
+const totalColSpan = computed(() => 1 + availableCols.value.filter(c => isColVisible(c.key)).length)
+function cellVal(it, col) {
+  return formatExtraValue(col, getColRawValue(col, it), it)
+}
+
+const catOptions = computed(() => {
+  const fromDb = props.categories.filter(c => c.itemGroup === props.groupCode).map(c => c.name)
+  const fromItems = props.items.map(i => i.category)
+  return ['全部', ...Array.from(new Set([...fromDb, ...fromItems]))]
+})
+
+const activeCat = ref('全部')
+const keyword = ref('')
+const quickEditId = ref(null)
+const quickEditField = ref('unitPrice')
+const quickEditVal = ref('')
+
+const filtered = computed(() => {
+  return props.items.filter(it => {
+    if (activeCat.value !== '全部' && it.category !== activeCat.value) return false
+    if (keyword.value.trim()) {
+      const kw = keyword.value.trim().toLowerCase()
+      return [it.name, it.model, it.location, it.remark, it.vendorNote].some(v => (v || '').toLowerCase().includes(kw))
+    }
+    return true
+  })
+})
+
+const totalEffective = computed(() => filtered.value.reduce((s, it) => s + Number(it.effectiveTotal || 0), 0))
+const totalPaid = computed(() => filtered.value.reduce((s, it) => s + Number(it.paidAmount || 0), 0))
+
+function statusBadge(st) {
+  if (['已签约', '已结清', '已安装'].includes(st)) return 'badge-green'
+  if (['待发生', '待报价', '待询价'].includes(st)) return 'badge-amber'
+  return 'badge-blue'
+}
+
+function attType(att) {
+  const name = (att?.fileName || '').toLowerCase()
+  const ct = (att?.contentType || '').toLowerCase()
+  if (ct.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg)$/.test(name)) return 'image'
+  if (name.endsWith('.pdf') || ct === 'application/pdf') return 'pdf'
+  if (/\.(xlsx?|csv)$/.test(name)) return 'excel'
+  if (/\.(dwg|dxf)$/.test(name)) return 'cad'
+  return 'other'
+}
+
+function startQuickEdit(it, field) {
+  quickEditId.value = it.id
+  quickEditField.value = field
+  quickEditVal.value = it[field] ?? ''
+}
+
+function commitQuickEdit(it) {
+  if (quickEditId.value !== it.id) return
+  const raw = String(quickEditVal.value).trim()
+  const num = raw === '' ? null : Number(raw)
+  quickEditId.value = null
+  if (raw !== '' && Number.isNaN(num)) return
+  emit('quick-price', it, quickEditField.value, num)
+}
+</script>
+
+<template>
+  <div class="page-fill">
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">{{ groupName }}</h1>
+        <p class="page-desc">
+          当前合计 <strong class="num">¥ {{ fmtMoney(totalEffective) }}</strong> · 已付 <strong class="num">¥ {{ fmtMoney(totalPaid) }}</strong>（分段付款未结清不影响总价）· 点价格可直接改，留空回车即可清空
+        </p>
+      </div>
+      <div class="head-actions">
+        <button class="btn" @click="$emit('manage-cats', groupCode)">
+          <Settings2 :size="15" /> 管理子分类
+        </button>
+        <button class="btn btn-primary" @click="$emit('add', groupCode)">
+          <Plus :size="15" /> 新增项目
+        </button>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="search-box">
+        <Search :size="15" class="search-icon" />
+        <input v-model="keyword" placeholder="搜索 踢脚线 / 石膏线 / 阁楼 / 水电增项..." />
+      </div>
+      <div class="chips">
+        <button
+          v-for="c in catOptions"
+          :key="c"
+          class="chip"
+          :class="{ active: activeCat === c }"
+          @click="activeCat = c"
+        >{{ c }}</button>
+      </div>
+    </div>
+
+    <div class="card table-card-fill">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th v-if="isColVisible('category')" :style="colStyle('category', 96)">分组<span class="col-resize-handle" @pointerdown="startResize($event, 'category')" /></th>
+              <th v-if="isColVisible('location')" :style="colStyle('location', 96)">阶段／区域<span class="col-resize-handle" @pointerdown="startResize($event, 'location')" /></th>
+              <th v-if="isColVisible('name')" :style="colStyle('name', 170)">项目名称<span class="col-resize-handle" @pointerdown="startResize($event, 'name')" /></th>
+              <th v-if="isColVisible('quantity')" class="td-right" :style="colStyle('quantity', 80)">数量<span class="col-resize-handle" @pointerdown="startResize($event, 'quantity')" /></th>
+              <th v-if="isColVisible('unitPrice')" class="td-right" :style="colStyle('unitPrice', 100)">预算单价<span class="col-resize-handle" @pointerdown="startResize($event, 'unitPrice')" /></th>
+              <th v-if="isColVisible('paidAmount')" class="td-right" :style="colStyle('paidAmount', 100)">已付金额<span class="col-resize-handle" @pointerdown="startResize($event, 'paidAmount')" /></th>
+              <th v-if="isColVisible('effectiveTotal')" class="td-right" :style="colStyle('effectiveTotal', 100)">计入总价<span class="col-resize-handle" @pointerdown="startResize($event, 'effectiveTotal')" /></th>
+              <th v-if="isColVisible('diffAmount')" class="td-right" :style="colStyle('diffAmount', 100)">差额 / 待付<span class="col-resize-handle" @pointerdown="startResize($event, 'diffAmount')" /></th>
+              <th v-if="showMoreInfo && isColVisible('model')" :style="colStyle('model', 130)">型号／规格<span class="col-resize-handle" @pointerdown="startResize($event, 'model')" /></th>
+              <th v-if="showMoreInfo && isColVisible('vendorNote')" :style="colStyle('vendorNote', 120)">渠道说明<span class="col-resize-handle" @pointerdown="startResize($event, 'vendorNote')" /></th>
+              <th v-if="showMoreInfo && isColVisible('sourceUrl')" :style="colStyle('sourceUrl', 92)">商品链接<span class="col-resize-handle" @pointerdown="startResize($event, 'sourceUrl')" /></th>
+              <th v-if="showMoreInfo && isColVisible('remark')" :style="colStyle('remark', 160)">备注<span class="col-resize-handle" @pointerdown="startResize($event, 'remark')" /></th>
+              <th v-if="showSpecs && isColVisible('bodySize')" :style="colStyle('bodySize', 120)">机身尺寸<span class="col-resize-handle" @pointerdown="startResize($event, 'bodySize')" /></th>
+              <th v-if="showSpecs && isColVisible('cutoutSize')" :style="colStyle('cutoutSize', 120)">开孔／预留<span class="col-resize-handle" @pointerdown="startResize($event, 'cutoutSize')" /></th>
+              <th v-if="showSpecs && isColVisible('powerWaterGas')" :style="colStyle('powerWaterGas', 120)">水电气源<span class="col-resize-handle" @pointerdown="startResize($event, 'powerWaterGas')" /></th>
+              <th v-if="showSpecs && isColVisible('plumbingPos')" :style="colStyle('plumbingPos', 120)">给排水接口<span class="col-resize-handle" @pointerdown="startResize($event, 'plumbingPos')" /></th>
+              <template v-for="col in customCols" :key="col.key">
+                <th v-if="isColVisible('c_' + col.key)" :class="{ 'td-right': col.type === 'money' || col.type === 'number' || col.type === 'formula' }" :style="colStyle('c_' + col.key, 110)">{{ col.label }}<span class="col-resize-handle" @pointerdown="startResize($event, 'c_' + col.key)" /></th>
+              </template>
+              <th v-if="showStatusCol && isColVisible('status')" class="td-center" :style="colStyle('status', 88)">状态<span class="col-resize-handle" @pointerdown="startResize($event, 'status')" /></th>
+              <th v-if="showAttachCol && isColVisible('attachments')" class="td-center" :style="colStyle('attachments', 150)">附件<span class="col-resize-handle" @pointerdown="startResize($event, 'attachments')" /></th>
+              <th class="td-right sticky-col-right" style="min-width:98px">
+                <ColSettingsPopover
+                  :columns="availableCols"
+                  :hidden-keys="hiddenKeys"
+                  @toggle="toggleCol"
+                  @show-all="showAllCols"
+                  @reset-widths="resetWidths"
+                />
+              </th>
+            </tr>
+          </thead>
+          <Transition name="chip-swap" mode="out-in">
+          <tbody :key="activeCat">
+            <tr
+              v-for="it in filtered"
+              :key="it.id"
+              :data-item-id="it.id"
+              :class="{ 'locate-highlight': highlightId === it.id }"
+            >
+              <td v-if="isColVisible('category')"><span class="badge badge-slate">{{ it.category }}</span></td>
+              <td v-if="isColVisible('location')" class="muted">{{ it.location }}</td>
+              <td v-if="isColVisible('name')">
+                <div class="bold">{{ it.name }}</div>
+              </td>
+              <td v-if="isColVisible('quantity')" class="td-right num small" style="white-space:nowrap">{{ it.quantity ?? 1 }} {{ it.unit || '' }}</td>
+              <td v-if="isColVisible('unitPrice')" class="td-right num" style="cursor:pointer" title="点击直接修改预算单价" @click="startQuickEdit(it, 'unitPrice')">
+                <input
+                  v-if="quickEditId === it.id && quickEditField === 'unitPrice'"
+                  v-model="quickEditVal"
+                  type="number"
+                  step="0.01"
+                  autofocus
+                  style="width:88px; text-align:right; padding:3px 6px; border:1px solid var(--primary); border-radius:5px"
+                  @keyup.enter="commitQuickEdit(it)"
+                  @keyup.esc="quickEditId = null"
+                  @blur="commitQuickEdit(it)"
+                  @click.stop
+                />
+                <span v-else style="border-bottom:1px dashed #cbd5e1">{{ it.unitPrice != null ? fmtMoney(it.unitPrice) : '填价格' }}</span>
+              </td>
+              <td v-if="isColVisible('paidAmount')" class="td-right num" style="cursor:pointer" title="点击直接填写最终实付" @click="startQuickEdit(it, 'paidAmount')">
+                <input
+                  v-if="quickEditId === it.id && quickEditField === 'paidAmount'"
+                  v-model="quickEditVal"
+                  type="number"
+                  step="0.01"
+                  autofocus
+                  style="width:88px; text-align:right; padding:3px 6px; border:1px solid var(--primary); border-radius:5px"
+                  @keyup.enter="commitQuickEdit(it)"
+                  @keyup.esc="quickEditId = null"
+                  @blur="commitQuickEdit(it)"
+                  @click.stop
+                />
+                <span v-else style="border-bottom:1px dashed #cbd5e1">{{ it.paidAmount != null ? fmtMoney(it.paidAmount) : '填实付' }}</span>
+              </td>
+              <td v-if="isColVisible('effectiveTotal')" class="td-right num price-cell">{{ fmtMoney(it.effectiveTotal) }}</td>
+              <td v-if="isColVisible('diffAmount')" class="td-right num">
+                <span v-if="it.diffAmount != null" :class="it.diffAmount > 0 ? 'diff-pos' : (it.diffAmount < 0 ? 'diff-neg' : 'muted')">
+                  {{ it.diffAmount === 0 ? '0' : fmtDiff(it.diffAmount) }}
+                </span>
+                <span v-else-if="it.paidAmount != null && Number(it.budgetTotal || 0) > Number(it.paidAmount || 0)" class="small" style="color:#d97706" title="分段付款中：预算 - 已付">
+                  待付 {{ fmtMoney(Number(it.budgetTotal) - Number(it.paidAmount)) }}
+                </span>
+                <span v-else-if="Number(it.budgetTotal || 0) > 0 && it.paidAmount == null" class="small muted" title="尚未填写已付金额">
+                  待付 {{ fmtMoney(it.budgetTotal) }}
+                </span>
+                <span v-else class="muted">—</span>
+              </td>
+              <td v-if="showMoreInfo && isColVisible('model')" class="small">{{ it.model || '—' }}</td>
+              <td v-if="showMoreInfo && isColVisible('vendorNote')" class="small">{{ it.vendorNote || '—' }}</td>
+              <td v-if="showMoreInfo && isColVisible('sourceUrl')" class="small">
+                <a v-if="it.sourceUrl" :href="it.sourceUrl" target="_blank" style="color:var(--primary); display:inline-flex; align-items:center; gap:3px; text-decoration:none; white-space:nowrap">
+                  <ExternalLink :size="12" /> 查看链接
+                </a>
+                <span v-else class="muted">—</span>
+              </td>
+              <td v-if="showMoreInfo && isColVisible('remark')" class="small muted" style="min-width:120px; max-width:240px; white-space:normal">{{ it.remark || '—' }}</td>
+              <td v-if="showSpecs && isColVisible('bodySize')" class="small">{{ it.bodySize || '—' }}</td>
+              <td v-if="showSpecs && isColVisible('cutoutSize')" class="small">{{ it.cutoutSize || '—' }}</td>
+              <td v-if="showSpecs && isColVisible('powerWaterGas')" class="small">{{ it.powerWaterGas || '—' }}</td>
+              <td v-if="showSpecs && isColVisible('plumbingPos')" class="small">{{ it.plumbingPos || '—' }}</td>
+              <template v-for="col in customCols" :key="col.key">
+                <td v-if="isColVisible('c_' + col.key)" class="small" :class="{ 'td-right num': col.type === 'money' || col.type === 'number' || col.type === 'formula' }">
+                  <a v-if="col.key === 'sourceUrl' && getColRawValue(col, it)" :href="getColRawValue(col, it)" target="_blank" style="color:var(--primary); display:inline-flex; align-items:center; gap:3px; text-decoration:none; white-space:nowrap">
+                    <ExternalLink :size="12" /> 查看链接
+                  </a>
+                  <span v-else-if="col.type === 'select' && getColRawValue(col, it)" class="badge badge-teal">{{ getColRawValue(col, it) }}</span>
+                  <span v-else :class="{ 'bold': col.type === 'formula' }">{{ cellVal(it, col) }}</span>
+                </td>
+              </template>
+              <td v-if="showStatusCol && isColVisible('status')" class="td-center"><span class="badge" :class="statusBadge(it.status)">{{ it.status }}</span></td>
+              <td v-if="showAttachCol && isColVisible('attachments')" style="min-width:140px; max-width:260px">
+                <div v-if="it.attachments && it.attachments.length" style="display:flex; flex-direction:column; gap:4px">
+                  <button
+                    v-for="att in it.attachments"
+                    :key="att.id"
+                    type="button"
+                    class="btn btn-sm"
+                    style="justify-content:flex-start; text-align:left; height:auto; padding:3px 7px; font-size:11.5px; line-height:1.3; word-break:break-all; white-space:normal"
+                    :title="'点击预览/下载：' + att.fileName"
+                    @click="$emit('preview', att)"
+                  >
+                    <FileSpreadsheet v-if="attType(att) === 'excel'" :size="13" style="color:#16a34a; flex-shrink:0" />
+                    <FileText v-else-if="attType(att) === 'pdf'" :size="13" style="color:#dc2626; flex-shrink:0" />
+                    <FileCode v-else-if="attType(att) === 'cad'" :size="13" style="color:#7c3aed; flex-shrink:0" />
+                    <ImageIcon v-else-if="attType(att) === 'image'" :size="13" style="color:#0284c7; flex-shrink:0" />
+                    <Paperclip v-else :size="13" style="color:#64748b; flex-shrink:0" />
+                    <span>{{ att.fileName }}</span>
+                  </button>
+                </div>
+                <span v-else class="muted small">—</span>
+              </td>
+              <td class="td-right sticky-col-right" style="white-space: nowrap">
+                <button class="btn btn-sm btn-icon" title="编辑/传图" @click="$emit('edit', it)"><Pencil :size="14" /></button>
+                <button class="btn btn-sm btn-icon btn-danger" title="删除" style="margin-left:4px" @click="$emit('delete', it)"><Trash2 :size="14" /></button>
+              </td>
+            </tr>
+            <tr v-if="!filtered.length">
+              <td :colspan="totalColSpan" class="td-center muted" style="padding: 32px">没有匹配的费用项</td>
+            </tr>
+          </tbody>
+          </Transition>
+        </table>
+      </div>
+    </div>
+  </div>
+</template>

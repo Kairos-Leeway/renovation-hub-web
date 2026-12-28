@@ -1,0 +1,302 @@
+<script setup>
+import { ref, computed, watch } from 'vue'
+import { X, Plus, Trash2, Copy, Share2, Lock, Eye, EyeOff } from 'lucide-vue-next'
+import { api } from '../api.js'
+import { askConfirm } from '../confirm.js'
+
+const CORE_COLUMNS = [
+  { key: 'category', label: '分组/分类', group: '基础' },
+  { key: 'location', label: '位置/阶段', group: '基础' },
+  { key: 'model', label: '型号/规格', group: '基础' },
+  { key: 'status', label: '状态', group: '基础' },
+  { key: 'unitPrice', label: '预算单价', group: '价格' },
+  { key: 'paidAmount', label: '已付金额', group: '价格' },
+  { key: 'effectiveTotal', label: '计入总价', group: '价格' },
+  { key: 'diffAmount', label: '差额/待付', group: '价格' },
+  { key: 'vendorNote', label: '商家/渠道', group: '其他' },
+  { key: 'bodySize', label: '机身尺寸', group: '参数' },
+  { key: 'cutoutSize', label: '开孔预留', group: '参数' },
+  { key: 'powerWaterGas', label: '水电气源', group: '参数' },
+  { key: 'plumbingPos', label: '给排水接口', group: '参数' },
+  { key: 'sourceUrl', label: '官方链接', group: '其他' },
+  { key: 'remark', label: '备注', group: '其他' },
+  { key: 'attachments', label: '参数图/附件', group: '参数' }
+]
+
+const props = defineProps({
+  visible: Boolean,
+  houseId: Number,
+  groups: { type: Array, default: () => [] },
+  templates: { type: Array, default: () => [] }
+})
+const emit = defineEmits(['close', 'notify'])
+
+const shares = ref([])
+const loading = ref(false)
+const showForm = ref(false)
+const editingId = ref(null)
+const saving = ref(false)
+
+const formTitle = ref('')
+const formExpireDays = ref(0)
+const formGroups = ref([])
+const formColumns = ref([])
+
+const customColumns = computed(() => {
+  const seen = new Set()
+  const list = []
+  for (const t of props.templates) {
+    for (const c of (t.columns || [])) {
+      if (c && c.key && !seen.has(c.key)) {
+        seen.add(c.key)
+        list.push({ key: c.key, label: `${c.label}（${t.name}）` })
+      }
+    }
+  }
+  return list
+})
+
+const allColKeys = computed(() => [
+  ...CORE_COLUMNS.map(c => c.key),
+  ...customColumns.value.map(c => c.key)
+])
+
+async function loadShares() {
+  if (!props.houseId) return
+  loading.value = true
+  try {
+    shares.value = await api.listShares(props.houseId)
+  } catch (e) {
+    emit('notify', e.message, 'error')
+  } finally {
+    loading.value = false
+  }
+}
+
+watch(() => props.visible, (val) => {
+  if (val) {
+    showForm.value = false
+    editingId.value = null
+    loadShares()
+  }
+})
+
+function startCreate() {
+  editingId.value = null
+  formTitle.value = ''
+  formExpireDays.value = 30
+  formGroups.value = props.groups.map(g => g.code)
+  formColumns.value = [...allColKeys.value]
+  showForm.value = true
+}
+
+function startEdit(s) {
+  editingId.value = s.id
+  formTitle.value = s.title
+  formExpireDays.value = 0
+  formGroups.value = s.allowGroups?.length ? [...s.allowGroups] : props.groups.map(g => g.code)
+  formColumns.value = s.allowColumns?.length ? [...s.allowColumns] : [...allColKeys.value]
+  showForm.value = true
+}
+
+function presetDesignerNoPrice() {
+  formColumns.value = ['category', 'location', 'model', 'status', 'bodySize', 'cutoutSize', 'powerWaterGas', 'plumbingPos', 'attachments', 'remark']
+}
+
+function selectAllCols() {
+  formColumns.value = [...allColKeys.value]
+}
+
+async function save() {
+  if (!formTitle.value.trim()) {
+    emit('notify', '请填写分享标题', 'error')
+    return
+  }
+  if (!formGroups.value.length) {
+    emit('notify', '请至少勾选一个允许查看的菜单', 'error')
+    return
+  }
+  saving.value = true
+  try {
+    const payload = {
+      houseId: props.houseId,
+      title: formTitle.value.trim(),
+      allowGroups: formGroups.value,
+      allowColumns: formColumns.value,
+      expireDays: Number(formExpireDays.value || 0),
+      enabled: true
+    }
+    if (editingId.value) {
+      await api.updateShare(editingId.value, payload)
+      emit('notify', '分享权限已更新', 'success')
+    } else {
+      await api.createShare(payload)
+      emit('notify', '只读分享链接已生成', 'success')
+    }
+    showForm.value = false
+    editingId.value = null
+    await loadShares()
+  } catch (e) {
+    emit('notify', e.message, 'error')
+  } finally {
+    saving.value = false
+  }
+}
+
+async function toggleEnabled(s) {
+  try {
+    await api.updateShare(s.id, {
+      houseId: props.houseId,
+      title: s.title,
+      allowGroups: s.allowGroups,
+      allowColumns: s.allowColumns,
+      enabled: !s.enabled
+    })
+    emit('notify', s.enabled ? '已停用该分享链接' : '已重新启用分享链接', 'success')
+    await loadShares()
+  } catch (e) {
+    emit('notify', e.message, 'error')
+  }
+}
+
+async function removeShare(s) {
+  if (!(await askConfirm(`确定删除分享链接「${s.title}」吗？删除后对方将无法访问。`, { title: '删除分享链接', danger: true, confirmText: '删除' }))) return
+  try {
+    await api.deleteShare(s.id)
+    emit('notify', '分享链接已删除', 'success')
+    await loadShares()
+  } catch (e) {
+    emit('notify', e.message, 'error')
+  }
+}
+
+function shareUrl(token) {
+  return `${window.location.origin}/?share=${encodeURIComponent(token)}`
+}
+
+async function copyLink(token) {
+  const url = shareUrl(token)
+  try {
+    await navigator.clipboard.writeText(url)
+    emit('notify', '已复制只读分享链接', 'success')
+  } catch {
+    emit('notify', '链接：' + url, 'info')
+  }
+}
+</script>
+
+<template>
+  <div v-if="visible" class="modal-mask" @click.self="$emit('close')">
+    <div class="modal-box" style="max-width: 720px">
+      <div class="modal-head">
+        <h3 style="display:flex; align-items:center; gap:6px">
+          <Share2 :size="18" /> 只读分享与列级权限
+        </h3>
+        <button class="btn btn-sm btn-icon" @click="$emit('close')"><X :size="16" /></button>
+      </div>
+
+      <div class="modal-body" style="max-height: 70vh; overflow-y: auto">
+        <p class="small muted" style="margin:0 0 12px">
+          生成的链接对方<strong>无需登录、仅可查看（不可修改）</strong>；未勾选的列会在<strong>后端接口层直接剔除</strong>，确保价格、备注等隐私数据绝不泄露。
+        </p>
+
+        <!-- 新建/编辑表单 -->
+        <div v-if="showForm" style="background:var(--surface-alt); border:1px solid var(--border); border-radius:10px; padding:12px; margin-bottom:14px">
+          <div class="form-grid" style="margin-bottom:10px">
+            <div class="form-field">
+              <label>分享标题 *</label>
+              <input v-model="formTitle" placeholder="如：给装修公司设计师看" />
+            </div>
+            <div class="form-field">
+              <label>有效期</label>
+              <select v-model="formExpireDays">
+                <option :value="0">永久有效（可随时停用）</option>
+                <option :value="7">7 天</option>
+                <option :value="30">30 天</option>
+                <option :value="90">90 天</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="margin-bottom:10px">
+            <div class="small bold" style="margin-bottom:5px">允许查看的菜单</div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap">
+              <label v-for="g in groups" :key="g.code" class="small" style="display:flex; align-items:center; gap:4px; cursor:pointer">
+                <input v-model="formGroups" type="checkbox" :value="g.code" /> {{ g.name }}
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:6px">
+              <span class="small bold">允许查看的列（{{ formColumns.length }} / {{ allColKeys.length }}）</span>
+              <div style="display:flex; gap:6px">
+                <button type="button" class="btn btn-sm" @click="presetDesignerNoPrice">
+                  <Lock :size="12" /> 仅尺寸参数（隐藏价格）
+                </button>
+                <button type="button" class="btn btn-sm" @click="selectAllCols">全选</button>
+              </div>
+            </div>
+            <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(128px, 1fr)); gap:6px; background:#fff; border:1px solid var(--border); border-radius:8px; padding:10px">
+              <label v-for="c in CORE_COLUMNS" :key="c.key" class="small" style="display:flex; align-items:center; gap:4px; cursor:pointer">
+                <input v-model="formColumns" type="checkbox" :value="c.key" />
+                <span :style="c.group === '价格' ? 'color:#b45309; font-weight:600' : ''">{{ c.label }}</span>
+              </label>
+              <label v-for="c in customColumns" :key="c.key" class="small" style="display:flex; align-items:center; gap:4px; cursor:pointer">
+                <input v-model="formColumns" type="checkbox" :value="c.key" />
+                <span style="color:var(--primary)">{{ c.label }}</span>
+              </label>
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px">
+            <button type="button" class="btn btn-sm" @click="showForm = false">取消</button>
+            <button type="button" class="btn btn-sm btn-primary" :disabled="saving" @click="save">
+              {{ saving ? '保存中...' : (editingId ? '保存权限' : '生成只读链接') }}
+            </button>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px">
+          <span class="small muted">共 {{ shares.length }} 条分享链接</span>
+          <button v-if="!showForm" class="btn btn-sm btn-primary" @click="startCreate">
+            <Plus :size="14" /> 新建分享链接
+          </button>
+        </div>
+
+        <div v-if="loading" class="small muted" style="padding:20px; text-align:center">加载中...</div>
+        <div v-else-if="!shares.length" class="small muted" style="text-align:center; padding:26px; border:1px dashed var(--border-strong); border-radius:8px">
+          还没有创建分享链接。点右上角「新建分享链接」即可把指定菜单和列只读分享给设计师或家人。
+        </div>
+        <div v-else style="display:flex; flex-direction:column; gap:8px">
+          <div v-for="s in shares" :key="s.id" style="border:1px solid var(--border); border-radius:9px; padding:10px 12px; background:#fff">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
+              <strong style="font-size:14px">{{ s.title }}</strong>
+              <span class="badge" :class="s.enabled ? 'badge-green' : 'badge-slate'">{{ s.enabled ? '启用中' : '已停用' }}</span>
+              <span class="small muted">
+                菜单：{{ s.allowGroups?.length ? s.allowGroups.length + ' 个' : '全部' }} ·
+                列：{{ s.allowColumns?.length ? s.allowColumns.length + ' 列' : '全部' }}
+                <template v-if="s.expiresAt"> · 有效期至 {{ String(s.expiresAt).slice(0, 10) }}</template>
+              </span>
+              <div style="margin-left:auto; display:flex; gap:6px">
+                <button class="btn btn-sm btn-primary" @click="copyLink(s.token)"><Copy :size="12" /> 复制链接</button>
+                <button class="btn btn-sm" @click="startEdit(s)">改权限</button>
+                <button class="btn btn-sm btn-icon" :title="s.enabled ? '停用' : '启用'" @click="toggleEnabled(s)">
+                  <component :is="s.enabled ? EyeOff : Eye" :size="13" />
+                </button>
+                <button class="btn btn-sm btn-icon btn-danger" @click="removeShare(s)"><Trash2 :size="13" /></button>
+              </div>
+            </div>
+            <div class="small muted" style="margin-top:6px; word-break:break-all; font-family:monospace">
+              {{ shareUrl(s.token) }}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-foot">
+        <button class="btn btn-primary" @click="$emit('close')">完成</button>
+      </div>
+    </div>
+  </div>
+</template>
