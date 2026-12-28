@@ -11,6 +11,56 @@ const props = defineProps({
 })
 defineEmits(['goto'])
 
+const activeFilter = ref('all')
+
+const allMenuCards = computed(() => {
+  return props.groups.map(g => {
+    const gItems = props.items.filter(it => it.itemGroup === g.code)
+    let total = 0
+    let paid = 0
+    let remaining = 0
+    let pricedCount = 0
+    for (const it of gItems) {
+      const t = Number(it.effectiveTotal || 0)
+      const p = Number(it.paidAmount || 0)
+      total += t
+      paid += p
+      remaining += Math.max(t - p, 0)
+      if (t > 0) pricedCount += 1
+    }
+    return {
+      code: g.code,
+      name: g.name,
+      count: gItems.length,
+      pricedCount,
+      effectiveTotal: total,
+      paidTotal: paid,
+      remaining
+    }
+  })
+})
+
+const activeFilterLabel = computed(() => {
+  if (activeFilter.value === 'all') return '全屋汇总'
+  return props.groups.find(g => g.code === activeFilter.value)?.name || activeFilter.value
+})
+
+function matchFilter(it, filterKey) {
+  if (filterKey === 'all') return true
+  return it.itemGroup === filterKey
+}
+
+function selectFilter(key) {
+  if (key === 'all') {
+    activeFilter.value = 'all'
+    return
+  }
+  activeFilter.value = activeFilter.value === key ? 'all' : key
+  if (activeFilter.value !== 'all') {
+    expandedGroups.value = { ...expandedGroups.value, [activeFilter.value]: true }
+  }
+}
+
 const expandedGroups = ref({})
 const expandedCats = ref({})
 
@@ -54,41 +104,43 @@ function setAllExpanded(val) {
 }
 
 const menuBreakdown = computed(() => {
-  return props.groups.map(g => {
-    const gItems = props.items.filter(it => it.itemGroup === g.code)
-    const catMap = new Map()
-    let total = 0
-    let paid = 0
-    let remaining = 0
-    for (const it of gItems) {
-      const t = Number(it.effectiveTotal || 0)
-      const p = Number(it.paidAmount || 0)
-      const r = Math.max(t - p, 0)
-      total += t
-      paid += p
-      remaining += r
-      const catName = it.category || '未分类'
-      if (!catMap.has(catName)) {
-        catMap.set(catName, { category: catName, count: 0, effectiveTotal: 0, paidTotal: 0, remaining: 0, items: [] })
+  return props.groups
+    .map(g => {
+      const gItems = props.items.filter(it => it.itemGroup === g.code && matchFilter(it, activeFilter.value))
+      const catMap = new Map()
+      let total = 0
+      let paid = 0
+      let remaining = 0
+      for (const it of gItems) {
+        const t = Number(it.effectiveTotal || 0)
+        const p = Number(it.paidAmount || 0)
+        const r = Math.max(t - p, 0)
+        total += t
+        paid += p
+        remaining += r
+        const catName = it.category || '未分类'
+        if (!catMap.has(catName)) {
+          catMap.set(catName, { category: catName, count: 0, effectiveTotal: 0, paidTotal: 0, remaining: 0, items: [] })
+        }
+        const acc = catMap.get(catName)
+        acc.count += 1
+        acc.effectiveTotal += t
+        acc.paidTotal += p
+        acc.remaining += r
+        acc.items.push({ ...it, _effective: t, _paid: p, _remaining: r })
       }
-      const acc = catMap.get(catName)
-      acc.count += 1
-      acc.effectiveTotal += t
-      acc.paidTotal += p
-      acc.remaining += r
-      acc.items.push({ ...it, _effective: t, _paid: p, _remaining: r })
-    }
-    const children = Array.from(catMap.values()).sort((a, b) => b.effectiveTotal - a.effectiveTotal)
-    return {
-      code: g.code,
-      name: g.name,
-      count: gItems.length,
-      effectiveTotal: total,
-      paidTotal: paid,
-      remaining,
-      children
-    }
-  })
+      const children = Array.from(catMap.values()).sort((a, b) => b.effectiveTotal - a.effectiveTotal)
+      return {
+        code: g.code,
+        name: g.name,
+        count: gItems.length,
+        effectiveTotal: total,
+        paidTotal: paid,
+        remaining,
+        children
+      }
+    })
+    .filter(g => activeFilter.value === 'all' || g.count > 0)
 })
 
 const grandSum = computed(() => {
@@ -101,9 +153,18 @@ const grandSum = computed(() => {
 })
 
 const paidPct = computed(() => {
-  if (!props.summary || !props.summary.grandTotal || Number(props.summary.grandTotal) <= 0) return 0
-  return Math.min(100, (Number(props.summary.grandPaid || 0) / Number(props.summary.grandTotal)) * 100)
+  const total = activeFilter.value === 'all'
+    ? Number(props.summary?.grandTotal || 0)
+    : Number(grandSum.value.effectiveTotal || 0)
+  const paid = activeFilter.value === 'all'
+    ? Number(props.summary?.grandPaid || 0)
+    : Number(grandSum.value.paidTotal || 0)
+  if (total <= 0) return 0
+  return Math.min(100, (paid / total) * 100)
 })
+
+const progressPaid = computed(() => activeFilter.value === 'all' ? Number(props.summary?.grandPaid || 0) : Number(grandSum.value.paidTotal || 0))
+const progressRemaining = computed(() => activeFilter.value === 'all' ? Number(props.summary?.grandRemaining || 0) : Number(grandSum.value.remaining || 0))
 
 function sharePct(part, total) {
   const t = Number(total || 0)
@@ -126,33 +187,33 @@ function sharePct(part, total) {
     </div>
 
     <div v-if="summary" class="kpi-grid" style="flex-shrink:0">
-      <div class="kpi-card hero">
+      <div
+        class="kpi-card hero clickable"
+        :class="{ active: activeFilter === 'all' }"
+        @click="selectFilter('all')"
+      >
         <div class="kpi-label">全屋预计／最终总花费（元）</div>
         <div class="kpi-val num">¥ {{ fmtMoney(summary.grandTotal) }}</div>
-        <div class="kpi-sub">已定 {{ summary.pricedItemCount }} / {{ summary.totalItemCount }} 项</div>
+        <div class="kpi-sub">共 {{ summary.totalItemCount }} 项 · 已定 {{ summary.pricedItemCount }} 项</div>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label">装修公司（合同＋增项）</div>
-        <div class="kpi-val num">¥ {{ fmtMoney(summary.contractorTotal) }}</div>
-        <div class="kpi-sub">基础 {{ fmtMoney(summary.contractorBaseTotal) }} · 增项 {{ fmtMoney(summary.contractorAddonTotal) }}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">家电净水与五金辅料</div>
-        <div class="kpi-val num">¥ {{ fmtMoney(summary.deviceAndHardwareTotal) }}</div>
-        <div class="kpi-sub">家电 {{ fmtMoney(summary.deviceTotal) }} · 五金 {{ fmtMoney(summary.hardwareTotal) }}</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">公司外自购与单项工程</div>
-        <div class="kpi-val num">¥ {{ fmtMoney(summary.outsideTotal) }}</div>
-        <div class="kpi-sub">钢架阁楼、踢脚线、石膏线、定制等</div>
+      <div
+        v-for="card in allMenuCards"
+        :key="card.code"
+        class="kpi-card clickable"
+        :class="{ active: activeFilter === card.code }"
+        @click="selectFilter(card.code)"
+      >
+        <div class="kpi-label">{{ card.name }}</div>
+        <div class="kpi-val num">¥ {{ fmtMoney(card.effectiveTotal) }}</div>
+        <div class="kpi-sub">已付 {{ fmtMoney(card.paidTotal) }} · 待付 {{ fmtMoney(card.remaining) }} · {{ card.count }} 项</div>
       </div>
     </div>
 
     <div v-if="summary" class="card card-pad" style="margin-bottom: 14px; flex-shrink:0">
       <div class="card-title">
-        <span>付款进度</span>
+        <span>付款进度<span v-if="activeFilter !== 'all'" class="badge badge-blue" style="margin-left:8px">{{ activeFilterLabel }}</span></span>
         <span class="small muted num">
-          已付 ¥ {{ fmtMoney(summary.grandPaid) }} / 待付 ¥ {{ fmtMoney(summary.grandRemaining) }}（{{ paidPct.toFixed(1) }}%）
+          已付 ¥ {{ fmtMoney(progressPaid) }} / 待付 ¥ {{ fmtMoney(progressRemaining) }}（{{ paidPct.toFixed(1) }}%）
         </span>
       </div>
       <div class="bar-track">
@@ -163,7 +224,17 @@ function sharePct(part, total) {
     <div v-if="summary" class="two-col" style="flex:1; min-height:0; overflow:hidden; align-items:stretch">
       <div class="card card-pad" style="display:flex; flex-direction:column; min-height:0; height:100%; overflow:hidden">
         <div class="card-title" style="flex-shrink:0">
-          <span>按菜单大类汇总</span>
+          <span style="display:inline-flex; align-items:center; gap:8px">
+            <span>按菜单大类汇总</span>
+            <button
+              v-if="activeFilter !== 'all'"
+              type="button"
+              class="badge badge-blue"
+              style="border:none; cursor:pointer"
+              title="点击清除筛选"
+              @click="selectFilter('all')"
+            >{{ activeFilterLabel }} ×</button>
+          </span>
           <div style="display:flex; gap:6px">
             <button type="button" class="btn btn-sm" @click="setAllExpanded(true)">展开</button>
             <button type="button" class="btn btn-sm" @click="setAllExpanded(false)">收起</button>

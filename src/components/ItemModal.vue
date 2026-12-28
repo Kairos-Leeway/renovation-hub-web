@@ -78,7 +78,8 @@ function toggleSection(name) {
 const tplConfig = computed(() => ({
   showMoreInfo: activeTemplate.value?.config?.showMoreInfo === true,
   showSpecs: activeTemplate.value?.config?.showSpecs === true,
-  showAttachments: activeTemplate.value?.config?.showAttachments !== false
+  showAttachments: activeTemplate.value?.config?.showAttachments !== false,
+  showStatus: activeTemplate.value?.config?.showStatus === true && !customCols.value.some(c => c.key === 'status')
 }))
 
 const availableCategories = computed(() => {
@@ -382,11 +383,11 @@ async function removeAttachment(att) {
           </div>
 
           <div class="form-field">
-            <label>数量 / 单位 / 状态</label>
+            <label>{{ tplConfig.showStatus ? '数量 / 单位 / 状态' : '数量 / 单位' }}</label>
             <div style="display:flex; gap:6px">
-              <input v-model="form.quantity" type="number" step="0.01" min="0.01" style="width:68px" />
-              <input v-model="form.unit" placeholder="件" style="width:52px" />
-              <select v-model="form.status" style="flex:1; min-width:0">
+              <input v-model="form.quantity" type="number" step="0.01" min="0.01" :style="tplConfig.showStatus ? 'width:68px' : 'flex:1'" />
+              <input v-model="form.unit" placeholder="件" :style="tplConfig.showStatus ? 'width:52px' : 'width:80px'" />
+              <select v-if="tplConfig.showStatus" v-model="form.status" style="flex:1; min-width:0">
                 <option v-for="s in STATUSES" :key="s" :value="s">{{ s }}</option>
               </select>
             </div>

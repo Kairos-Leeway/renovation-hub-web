@@ -24,6 +24,7 @@ export const NATIVE_FIELD_PRESETS = [
   { key: 'vendorNote', label: '渠道说明', type: 'text', unit: '', section: '' },
   { key: 'sourceUrl', label: '商品链接', type: 'text', unit: '', section: '' },
   { key: 'remark', label: '备注', type: 'textarea', unit: '', section: '' },
+  { key: 'status', label: '状态', type: 'select', unit: '', section: '', options: ['待报价', '已选待下单', '已下单', '已到货', '已安装', '已签约', '待发生', '已结清'] },
   { key: 'bodySize', label: '机身尺寸', type: 'text', unit: 'mm', section: '尺寸与预留' },
   { key: 'cutoutSize', label: '开孔／预留净尺寸', type: 'text', unit: 'mm', section: '尺寸与预留' },
   { key: 'powerWaterGas', label: '供电／水压／气源', type: 'text', unit: '', section: '尺寸与预留' },

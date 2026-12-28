@@ -47,7 +47,7 @@ function addPresetCol(preset) {
     unit: preset.unit || '',
     required: false,
     showInList: true,
-    optionsText: '',
+    optionsText: Array.isArray(preset.options) ? preset.options.join('，') : '',
     formula: '',
     section: preset.section || '',
     isSettlement: false
@@ -99,7 +99,7 @@ function startCreate() {
   editingId.value = null
   formName.value = ''
   formBaseMode.value = 'TABLE'
-  formConfig.value = { showMoreInfo: false, showSpecs: false, showAttachments: true, showStatus: true }
+  formConfig.value = { showMoreInfo: false, showSpecs: false, showAttachments: true, showStatus: false }
   formCols.value = [blankCol(1)]
   showEditor.value = true
 }
@@ -269,8 +269,8 @@ async function removeTemplate(tpl) {
               <label class="small" style="display:flex; align-items:center; gap:5px; cursor:pointer">
                 <input v-model="formConfig.showAttachments" type="checkbox" /> 显示「附件」上传区与列表附件列
               </label>
-              <label class="small" style="display:flex; align-items:center; gap:5px; cursor:pointer">
-                <input v-model="formConfig.showStatus" type="checkbox" /> 显示内置「状态」列
+              <label v-if="formConfig.showStatus" class="small" style="display:flex; align-items:center; gap:5px; cursor:pointer; color:var(--warn)">
+                <input v-model="formConfig.showStatus" type="checkbox" /> 旧版内置「状态」列
               </label>
               <label v-if="formConfig.showMoreInfo" class="small" style="display:flex; align-items:center; gap:5px; cursor:pointer; color:var(--warn)">
                 <input v-model="formConfig.showMoreInfo" type="checkbox" /> 旧版内置「型号/渠道/链接/备注」
