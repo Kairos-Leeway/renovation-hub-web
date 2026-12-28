@@ -253,6 +253,9 @@ html, body {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   padding-right: 4px;
 }
 .table-card-fill {
@@ -1076,9 +1079,17 @@ tr:hover td { background: #f8fafc; }
     overflow-y: visible;
     padding: 66px 12px 76px;
   }
-  .page-fill, .scroll-region {
+  .page-fill {
     overflow: visible;
     min-height: auto;
+  }
+  .scroll-region {
+    overflow-y: auto;
+    min-height: 0;
+    max-height: calc(100dvh - 230px);
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
   }
   .table-card-fill {
     overflow: hidden;
