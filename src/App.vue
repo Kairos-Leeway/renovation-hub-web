@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, nextTick } from 'vue'
-import { LayoutDashboard, Sparkles, FileText, X, Settings2, Home, FolderOpen, KeyRound, LogOut, Ticket, LayoutTemplate, Share2, ChevronDown, Check } from 'lucide-vue-next'
+import { LayoutDashboard, Sparkles, FileText, X, Settings2, Home, FolderOpen, KeyRound, LogOut, Ticket, LayoutTemplate, Share2, ChevronDown, Check, Menu } from 'lucide-vue-next'
 import { resolveMenuIcon } from './menuIcons.js'
 import { api, fmtMoney, getToken, setToken, setOnUnauthorized } from './api.js'
 import { parseExtra, evalColumnFormula } from './templateUtils.js'
@@ -53,6 +53,8 @@ const houseModalVisible = ref(false)
 const houseMenuOpen = ref(false)
 const spendPopoverOpen = ref(false)
 const userMenuOpen = ref(false)
+const mobileMenuOpen = ref(false)
+const mobileSpendOpen = ref(false)
 let spendHideTimer = null
 
 function openSpendPopover() {
@@ -574,14 +576,42 @@ onMounted(async () => {
 
     <!-- Mobile Top Header -->
     <header class="mobile-header">
-      <select
-        :value="activeHouseId"
-        style="background:rgba(255,255,255,0.16); color:#fff; border:none; border-radius:6px; padding:4px 8px; font-size:14px; font-weight:700; font-family:inherit; max-width:58%"
-        @change="switchHouse($event.target.value)"
-      >
-        <option v-for="h in houses" :key="h.id" :value="h.id" style="color:#1e293b">{{ h.name }}</option>
-      </select>
-      <span class="num" style="font-size:14px; font-weight:700">¥ {{ fmtMoney(summary?.grandTotal) }}</span>
+      <div style="display:flex; align-items:center; gap:6px; min-width:0; flex:1">
+        <select
+          :value="activeHouseId"
+          style="background:rgba(255,255,255,0.16); color:#fff; border:none; border-radius:7px; padding:5px 8px; font-size:13px; font-weight:700; font-family:inherit; max-width:140px; overflow:hidden; text-overflow:ellipsis"
+          @change="switchHouse($event.target.value)"
+        >
+          <option v-for="h in houses" :key="h.id" :value="h.id" style="color:#1e293b">{{ h.name }}</option>
+        </select>
+        <button
+          type="button"
+          title="管理/新增房产"
+          style="background:rgba(255,255,255,0.14); border:none; color:#fff; border-radius:7px; padding:5px 7px; display:inline-flex; align-items:center; cursor:pointer; flex-shrink:0"
+          @click="houseModalVisible = true"
+        >
+          <Home :size="15" />
+        </button>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px; flex-shrink:0">
+        <button
+          type="button"
+          class="num"
+          style="background:rgba(56,189,248,0.22); border:1px solid rgba(125,211,252,0.35); color:#fff; border-radius:8px; padding:4px 9px; font-size:12px; font-weight:700; cursor:pointer; line-height:1.25; text-align:right"
+          @click="mobileSpendOpen = true"
+        >
+          <div>¥ {{ fmtMoney(overallTotal) }}</div>
+          <div style="font-size:10px; opacity:0.85; font-weight:500">已付 {{ Math.round(paidPct) }}% ▾</div>
+        </button>
+        <button
+          type="button"
+          title="更多功能"
+          style="background:rgba(255,255,255,0.14); border:none; color:#fff; border-radius:7px; padding:6px 7px; display:inline-flex; align-items:center; cursor:pointer"
+          @click="mobileMenuOpen = true"
+        >
+          <Menu :size="18" />
+        </button>
+      </div>
     </header>
 
     <!-- Main Content -->
@@ -649,9 +679,9 @@ onMounted(async () => {
     </main>
 
     <!-- Mobile Bottom Tab Bar -->
-    <nav class="bottom-nav" :style="{ gridTemplateColumns: `repeat(${Math.min(navItems.length, 5)}, 1fr)` }">
+    <nav class="bottom-nav" style="grid-template-columns: repeat(5, 1fr)">
       <button
-        v-for="item in navItems.slice(0, 5)"
+        v-for="item in navItems.slice(0, 4)"
         :key="item.id"
         class="bottom-btn"
         :class="{ active: activeTab === item.id }"
@@ -660,7 +690,103 @@ onMounted(async () => {
         <component :is="item.icon" :size="19" />
         <span>{{ item.label }}</span>
       </button>
+      <button
+        class="bottom-btn"
+        :class="{ active: mobileMenuOpen || navItems.slice(4).some(i => i.id === activeTab) }"
+        @click="mobileMenuOpen = true"
+      >
+        <Menu :size="19" />
+        <span>更多</span>
+      </button>
     </nav>
+
+    <!-- Mobile Spend Summary Sheet -->
+    <div v-if="mobileSpendOpen" class="modal-mask" @click.self="mobileSpendOpen = false">
+      <div class="modal-box" style="max-width: 420px; width:92%">
+        <div class="modal-head">
+          <h3>花费与付款进度</h3>
+          <button class="btn btn-sm btn-icon" @click="mobileSpendOpen = false"><X :size="16" /></button>
+        </div>
+        <div class="modal-body" style="display:flex; flex-direction:column; gap:12px">
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; text-align:center">
+            <div style="background:#f8fafc; border-radius:8px; padding:10px 6px">
+              <div class="small muted">总花费</div>
+              <div class="num bold" style="font-size:14px; color:var(--primary); margin-top:2px">¥ {{ fmtMoney(overallTotal) }}</div>
+            </div>
+            <div style="background:#ecfdf5; border-radius:8px; padding:10px 6px">
+              <div class="small" style="color:#059669">已付</div>
+              <div class="num bold" style="font-size:14px; color:#059669; margin-top:2px">¥ {{ fmtMoney(overallPaid) }}</div>
+            </div>
+            <div style="background:#fffbeb; border-radius:8px; padding:10px 6px">
+              <div class="small" style="color:#d97706">待付</div>
+              <div class="num bold" style="font-size:14px; color:#d97706; margin-top:2px">¥ {{ fmtMoney(remainingAmount) }}</div>
+            </div>
+          </div>
+          <div>
+            <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px">
+              <span class="muted">总体付款进度</span>
+              <span class="num bold">{{ paidPct.toFixed(1) }}%</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill" :style="{ width: Math.min(100, paidPct) + '%' }"></div></div>
+          </div>
+          <div v-if="groupSpendStats.length" style="display:flex; flex-direction:column; gap:10px; border-top:1px solid var(--border); padding-top:10px">
+            <div v-for="ms in groupSpendStats" :key="ms.code">
+              <div style="display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:3px">
+                <strong>{{ ms.name }}</strong>
+                <span class="num small muted">已付 {{ fmtMoney(ms.paid) }} / 剩 {{ fmtMoney(ms.remaining) }}</span>
+              </div>
+              <div class="bar-track" style="height:6px">
+                <div class="bar-fill" :style="{ width: Math.min(100, ms.pct) + '%', background: ms.color }"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-primary" style="width:100%" @click="mobileSpendOpen = false">关闭</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mobile More Menu Sheet -->
+    <div v-if="mobileMenuOpen" class="modal-mask" @click.self="mobileMenuOpen = false">
+      <div class="modal-box" style="max-width: 420px; width:92%">
+        <div class="modal-head">
+          <h3>全部页面与功能</h3>
+          <button class="btn btn-sm btn-icon" @click="mobileMenuOpen = false"><X :size="16" /></button>
+        </div>
+        <div class="modal-body" style="display:flex; flex-direction:column; gap:14px; max-height:72vh; overflow-y:auto">
+          <div>
+            <div class="small muted" style="margin-bottom:6px">页面导航</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px">
+              <button
+                v-for="item in navItems"
+                :key="item.id"
+                class="btn"
+                :class="{ 'btn-primary': activeTab === item.id }"
+                style="justify-content:flex-start"
+                @click="activeTab = item.id; mobileMenuOpen = false"
+              >
+                <component :is="item.icon" :size="15" /> {{ item.label }}
+              </button>
+            </div>
+          </div>
+          <div style="border-top:1px solid var(--border); padding-top:12px">
+            <div class="small muted" style="margin-bottom:6px">配置与协作</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px">
+              <button class="btn" style="justify-content:flex-start" @click="mobileMenuOpen = false; houseModalVisible = true"><Home :size="15" /> 管理房产</button>
+              <button class="btn" style="justify-content:flex-start" @click="mobileMenuOpen = false; groupModalVisible = true"><Settings2 :size="15" /> 管理菜单</button>
+              <button class="btn" style="justify-content:flex-start" @click="mobileMenuOpen = false; templateModalVisible = true"><LayoutTemplate :size="15" /> 视图模板</button>
+              <button class="btn" style="justify-content:flex-start" @click="mobileMenuOpen = false; shareModalVisible = true"><Share2 :size="15" /> 分享链接</button>
+              <button v-if="isAdmin" class="btn" style="justify-content:flex-start" @click="mobileMenuOpen = false; inviteModalVisible = true"><Ticket :size="15" /> 邀请码管理</button>
+              <button class="btn" style="justify-content:flex-start" @click="mobileMenuOpen = false; pwdModalVisible = true"><KeyRound :size="15" /> 修改密码</button>
+            </div>
+          </div>
+          <button class="btn btn-danger" style="width:100%" @click="mobileMenuOpen = false; logout()">
+            <LogOut :size="15" /> 退出登录（{{ currentUser.displayName || currentUser.username }}）
+          </button>
+        </div>
+      </div>
+    </div>
 
     <!-- Modals -->
     <ItemModal

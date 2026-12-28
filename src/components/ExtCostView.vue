@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue'
-import { Plus, Search, Pencil, Trash2, Image as ImageIcon, Settings2, FileSpreadsheet, FileText, FileCode, Paperclip, ExternalLink } from 'lucide-vue-next'
+import { Plus, Search, Pencil, Trash2, Image as ImageIcon, Settings2, FileSpreadsheet, FileText, FileCode, Paperclip, ExternalLink, Maximize2, Minimize2 } from 'lucide-vue-next'
 import { fmtMoney, fmtDiff, fileUrl } from '../api.js'
 import { getAllTemplateColumns, getColRawValue, parseExtra, formatExtraValue } from '../templateUtils.js'
 import { useColResize } from '../useColResize.js'
@@ -67,6 +67,7 @@ const catOptions = computed(() => {
   return ['全部', ...Array.from(new Set([...fromDb, ...fromItems]))]
 })
 
+const isFullscreen = ref(false)
 const activeCat = ref('全部')
 const keyword = ref('')
 const quickEditId = ref(null)
@@ -129,6 +130,9 @@ function commitQuickEdit(it) {
         </p>
       </div>
       <div class="head-actions">
+        <button class="btn" :title="isFullscreen ? '退出全屏' : '表格全屏查看'" @click="isFullscreen = !isFullscreen">
+          <component :is="isFullscreen ? Minimize2 : Maximize2" :size="15" /> {{ isFullscreen ? '退出' : '全屏' }}
+        </button>
         <button class="btn" @click="$emit('manage-cats', groupCode)">
           <Settings2 :size="15" /> 管理子分类
         </button>
@@ -154,7 +158,13 @@ function commitQuickEdit(it) {
       </div>
     </div>
 
-    <div class="card table-card-fill">
+    <div class="card table-card-fill" :class="{ 'table-fullscreen': isFullscreen }">
+      <div v-if="isFullscreen" class="table-fs-bar">
+        <span>{{ groupName }}（{{ filtered.length }} 项）</span>
+        <button type="button" class="btn btn-sm" style="background:rgba(255,255,255,0.16); color:#fff; border-color:rgba(255,255,255,0.25)" @click="isFullscreen = false">
+          <Minimize2 :size="13" /> 退出全屏
+        </button>
+      </div>
       <div class="table-wrap">
         <table>
           <thead>

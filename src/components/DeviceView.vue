@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue'
-import { Plus, Search, Pencil, Trash2, LayoutGrid, List, ExternalLink, Settings2, Image as ImageIcon, FileSpreadsheet, FileText, FileCode, Paperclip } from 'lucide-vue-next'
+import { Plus, Search, Pencil, Trash2, LayoutGrid, List, ExternalLink, Settings2, Image as ImageIcon, FileSpreadsheet, FileText, FileCode, Paperclip, Maximize2, Minimize2 } from 'lucide-vue-next'
 import { fmtMoney, fmtDiff, fileUrl } from '../api.js'
 import { getAllTemplateColumns, getColRawValue, parseExtra, formatExtraValue } from '../templateUtils.js'
 import { useColResize } from '../useColResize.js'
@@ -78,6 +78,7 @@ function setViewMode(mode) {
     localStorage.setItem(viewModeKey.value, mode)
   } catch {}
 }
+const isFullscreen = ref(false)
 const keyword = ref('')
 const activeCat = ref('全部')
 const activeLoc = ref('全部')
@@ -152,6 +153,9 @@ function commitQuickPrice(it) {
         </button>
         <button class="btn" :class="{ 'btn-primary': viewMode === 'table' }" @click="setViewMode('table')">
           <List :size="15" /> 表格
+        </button>
+        <button v-if="viewMode === 'table'" class="btn" :title="isFullscreen ? '退出全屏' : '表格全屏查看'" @click="isFullscreen = !isFullscreen">
+          <component :is="isFullscreen ? Minimize2 : Maximize2" :size="15" /> {{ isFullscreen ? '退出' : '全屏' }}
         </button>
         <button class="btn btn-primary" @click="$emit('add', groupCode)">
           <Plus :size="15" /> 新增项目
@@ -267,7 +271,13 @@ function commitQuickPrice(it) {
     </div>
 
     <!-- Table View -->
-    <div v-else class="card table-card-fill">
+    <div v-else class="card table-card-fill" :class="{ 'table-fullscreen': isFullscreen }">
+      <div v-if="isFullscreen" class="table-fs-bar">
+        <span>{{ groupName }}（{{ filtered.length }} 项）</span>
+        <button type="button" class="btn btn-sm" style="background:rgba(255,255,255,0.16); color:#fff; border-color:rgba(255,255,255,0.25)" @click="isFullscreen = false">
+          <Minimize2 :size="13" /> 退出全屏
+        </button>
+      </div>
       <div class="table-wrap">
         <table>
           <thead>
