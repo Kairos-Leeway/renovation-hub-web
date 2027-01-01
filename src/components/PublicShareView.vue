@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { Lock, Image as ImageIcon, ExternalLink, Search, LayoutGrid, List, FileSpreadsheet, FileText, FileCode, Paperclip } from 'lucide-vue-next'
 import { api, fmtMoney, fmtDiff } from '../api.js'
-import { getListColumns, getColRawValue, isNativeFieldKey, resolveCellHref, formatLinkLabel, formatExtraValue } from '../templateUtils.js'
+import { getListColumns, getColRawValue, isNativeFieldKey, resolveCellHref, formatLinkLabel, formatExtraValue, statusBadgeClass } from '../templateUtils.js'
 import Lightbox from './Lightbox.vue'
 import ItemDetailModal from './ItemDetailModal.vue'
 
@@ -43,21 +43,31 @@ const activeTemplate = computed(() => {
 })
 const customCols = computed(() => getListColumns(activeTemplate.value))
 const customColKeys = computed(() => new Set(customCols.value.map(c => c.key)))
+const tplShowMoreInfo = computed(() => activeTemplate.value?.config?.showMoreInfo === true)
+const tplShowSpecs = computed(() => activeTemplate.value?.config?.showSpecs === true)
+const tplShowStatus = computed(() => activeTemplate.value?.config?.showStatus !== false)
+const tplShowAttach = computed(() => activeTemplate.value?.config?.showAttachments !== false)
 const visibleCustomCols = computed(() =>
   customCols.value.filter(col => !isNativeFieldKey(col.key) || canSee(col.key))
 )
-const showNativeModelCol = computed(() => canSee('model') && !customColKeys.value.has('model'))
-const showNativeRemarkSub = computed(() => canSee('remark') && !customColKeys.value.has('remark'))
-const showNativeBodySize = computed(() => canSee('bodySize') && !customColKeys.value.has('bodySize'))
-const showNativeCutoutSize = computed(() => canSee('cutoutSize') && !customColKeys.value.has('cutoutSize'))
-const showNativePowerWaterGas = computed(() => canSee('powerWaterGas') && !customColKeys.value.has('powerWaterGas'))
-const showNativePlumbingPos = computed(() => canSee('plumbingPos') && !customColKeys.value.has('plumbingPos'))
-const showNativeStatus = computed(() => canSee('status') && !customColKeys.value.has('status'))
+const showAttachCol = computed(() => canSee('attachments') && tplShowAttach.value)
+const showNativeModelCol = computed(() => tplShowMoreInfo.value && canSee('model') && !customColKeys.value.has('model'))
+const showCardModel = computed(() => canSee('model') && (tplShowMoreInfo.value || customColKeys.value.has('model')))
+const showCardStatus = computed(() => canSee('status') && (tplShowStatus.value || customColKeys.value.has('status')))
+const showCardVendorNote = computed(() => canSee('vendorNote') && (tplShowMoreInfo.value || customColKeys.value.has('vendorNote')))
+const showCardRemark = computed(() => canSee('remark') && (tplShowMoreInfo.value || customColKeys.value.has('remark')))
+const showCardSourceUrl = computed(() => canSee('sourceUrl') && (tplShowMoreInfo.value || customColKeys.value.has('sourceUrl')))
+const showNativeRemarkSub = computed(() => tplShowMoreInfo.value && canSee('remark') && !customColKeys.value.has('remark'))
+const showNativeBodySize = computed(() => tplShowSpecs.value && canSee('bodySize') && !customColKeys.value.has('bodySize'))
+const showNativeCutoutSize = computed(() => tplShowSpecs.value && canSee('cutoutSize') && !customColKeys.value.has('cutoutSize'))
+const showNativePowerWaterGas = computed(() => tplShowSpecs.value && canSee('powerWaterGas') && !customColKeys.value.has('powerWaterGas'))
+const showNativePlumbingPos = computed(() => tplShowSpecs.value && canSee('plumbingPos') && !customColKeys.value.has('plumbingPos'))
+const showNativeStatus = computed(() => tplShowStatus.value && canSee('status') && !customColKeys.value.has('status'))
 const tableColCount = computed(() => {
   let n = 2 // name + quantity
   if (canSee('category')) n++
   if (canSee('location')) n++
-  if (canSee('attachments')) n++
+  if (showAttachCol.value) n++
   if (showNativeModelCol.value) n++
   if (canSee('unitPrice')) n++
   if (canSee('paidAmount')) n++
@@ -237,11 +247,11 @@ onMounted(async () => {
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px">
                 <span v-if="canSee('location') && it.location" class="badge badge-blue">{{ it.location }}</span>
                 <span v-if="canSee('category') && it.category" class="badge badge-slate">{{ it.category }}</span>
-                <span v-if="canSee('status') && it.status" class="badge badge-teal">{{ it.status }}</span>
+                <span v-if="showCardStatus && it.status" :class="statusBadgeClass(it.status)">{{ it.status }}</span>
               </div>
               <div class="device-name" style="font-size:16px; line-height:1.4">{{ it.name }}</div>
               <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; align-items:center">
-                <span v-if="canSee('model') && it.model" class="small muted" style="background:#f1f5f9; padding:2px 7px; border-radius:5px">型号：{{ it.model }}</span>
+                <span v-if="showCardModel && it.model" class="small muted" style="background:#f1f5f9; padding:2px 7px; border-radius:5px">型号：{{ it.model }}</span>
                 <span v-if="it.quantity != null" class="small bold" style="color:var(--primary)">数量：{{ it.quantity }} {{ it.unit || '' }}</span>
               </div>
             </div>
@@ -263,12 +273,12 @@ onMounted(async () => {
             </template>
           </div>
 
-          <div v-if="(canSee('vendorNote') && it.vendorNote) || (canSee('remark') && it.remark)" class="small muted" style="line-height:1.5">
-            <div v-if="canSee('vendorNote') && it.vendorNote">渠道：{{ it.vendorNote }}</div>
-            <div v-if="canSee('remark') && it.remark">{{ it.remark }}</div>
+          <div v-if="(showCardVendorNote && it.vendorNote) || (showCardRemark && it.remark)" class="small muted" style="line-height:1.5">
+            <div v-if="showCardVendorNote && it.vendorNote">渠道：{{ it.vendorNote }}</div>
+            <div v-if="showCardRemark && it.remark">{{ it.remark }}</div>
           </div>
 
-          <div v-if="canSee('attachments') && it.attachments?.length" style="display:flex; flex-direction:column; gap:5px">
+          <div v-if="showAttachCol && it.attachments?.length" style="display:flex; flex-direction:column; gap:5px">
             <button
               v-for="att in it.attachments"
               :key="att.id"
@@ -286,8 +296,8 @@ onMounted(async () => {
             </button>
           </div>
 
-          <div v-if="canSee('sourceUrl') && it.sourceUrl" class="device-card-foot">
-            <a :href="it.sourceUrl" target="_blank" class="small" style="color:var(--primary); display:inline-flex; align-items:center; gap:3px; text-decoration:none">
+          <div v-if="showCardSourceUrl && it.sourceUrl" class="device-card-foot">
+            <a :href="it.sourceUrl" target="_blank" rel="noopener noreferrer" class="cell-link small">
               <ExternalLink :size="12" /> 官方链接
             </a>
           </div>
@@ -304,7 +314,7 @@ onMounted(async () => {
                 <th v-if="canSee('category')" style="min-width:92px; white-space:nowrap">分类</th>
                 <th v-if="canSee('location')" style="min-width:82px; white-space:nowrap">位置</th>
                 <th style="min-width:190px">产品名称</th>
-                <th v-if="canSee('attachments')" style="min-width:165px">附件</th>
+                <th v-if="showAttachCol" style="min-width:165px">附件</th>
                 <th v-if="showNativeModelCol" style="min-width:140px">型号 / 规格</th>
                 <th class="td-center" style="min-width:74px; white-space:nowrap">数量</th>
                 <th v-if="canSee('unitPrice')" class="td-right" style="min-width:84px; white-space:nowrap">单价</th>
@@ -328,7 +338,7 @@ onMounted(async () => {
                   <div style="font-weight:600; color:#0f172a">{{ it.name }}</div>
                   <div v-if="showNativeRemarkSub && it.remark" class="small muted" style="margin-top:3px; line-height:1.4">{{ it.remark }}</div>
                 </td>
-                <td v-if="canSee('attachments')" style="min-width:165px; max-width:240px">
+                <td v-if="showAttachCol" style="min-width:165px; max-width:240px">
                   <div v-if="it.attachments?.length" style="display:flex; flex-direction:column; gap:4px">
                     <button
                       v-for="att in it.attachments"
@@ -371,14 +381,15 @@ onMounted(async () => {
                   <a v-if="getHref(col, getColRawValue(col, it))" :href="getHref(col, getColRawValue(col, it))" target="_blank" rel="noopener noreferrer" class="cell-link">
                     <ExternalLink :size="12" /> {{ formatLinkLabel(getHref(col, getColRawValue(col, it))) }}
                   </a>
-                  <span v-else-if="col.type === 'select' && getColRawValue(col, it)" class="badge badge-teal">{{ getColRawValue(col, it) }}</span>
+                  <span v-else-if="col.key === 'status' && getColRawValue(col, it)" :class="statusBadgeClass(getColRawValue(col, it))">{{ getColRawValue(col, it) }}</span>
+                  <span v-else-if="col.type === 'select' && getColRawValue(col, it)" class="badge badge-slate">{{ getColRawValue(col, it) }}</span>
                   <span v-else>{{ cellVal(it, col) }}</span>
                 </td>
                 <td v-if="showNativeBodySize" class="small" style="line-height:1.45; color:#334155">{{ it.bodySize || '—' }}</td>
                 <td v-if="showNativeCutoutSize" class="small bold" style="line-height:1.45; color:#0f172a">{{ it.cutoutSize || '—' }}</td>
                 <td v-if="showNativePowerWaterGas" class="small" style="line-height:1.45; color:#334155">{{ it.powerWaterGas || '—' }}</td>
                 <td v-if="showNativePlumbingPos" class="small" style="line-height:1.45; color:#334155">{{ it.plumbingPos || '—' }}</td>
-                <td v-if="showNativeStatus" class="td-center" style="white-space:nowrap"><span v-if="it.status" class="badge badge-teal">{{ it.status }}</span></td>
+                <td v-if="showNativeStatus" class="td-center" style="white-space:nowrap"><span v-if="it.status" :class="statusBadgeClass(it.status)">{{ it.status }}</span></td>
               </tr>
               <tr v-if="!activeItems.length">
                 <td :colspan="tableColCount" class="td-center muted" style="padding:40px">暂无可查看项目</td>

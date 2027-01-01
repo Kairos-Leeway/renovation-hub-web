@@ -1966,6 +1966,56 @@ tbody > tr:not(.locate-highlight):hover > td {
 .cell-link:hover {
   text-decoration: underline;
 }
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.status-pill::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.status-pill-green {
+  background: #dcfce7;
+  color: #15803d;
+  border-color: #86efac;
+}
+.status-pill-blue {
+  background: #dbeafe;
+  color: #1d4ed8;
+  border-color: #93c5fd;
+}
+.status-pill-sky {
+  background: #e0f2fe;
+  color: #0369a1;
+  border-color: #7dd3fc;
+}
+.status-pill-amber {
+  background: #fef3c7;
+  color: #b45309;
+  border-color: #fcd34d;
+}
+.status-pill-red {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #fca5a5;
+}
+.status-pill-slate {
+  background: #f1f5f9;
+  color: #475569;
+  border-color: #cbd5e1;
+}
 .detail-modal-box {
   max-width: 660px;
 }

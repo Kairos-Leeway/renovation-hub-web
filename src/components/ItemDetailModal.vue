@@ -11,7 +11,8 @@ import {
   isNativeFieldKey,
   resolveCellHref,
   formatLinkLabel,
-  formatExtraValue
+  formatExtraValue,
+  statusBadgeClass
 } from '../templateUtils.js'
 
 const props = defineProps({
@@ -30,6 +31,12 @@ const canSee = (key) => allAllowed.value || allowSet.value.has(key)
 
 const allCols = computed(() => getAllTemplateColumns(props.template))
 const customColKeys = computed(() => new Set(allCols.value.map(c => c.key)))
+const tplShowMoreInfo = computed(() => props.template?.config?.showMoreInfo === true)
+const tplShowSpecs = computed(() => props.template?.config?.showSpecs === true)
+const tplShowStatus = computed(() => props.template?.config?.showStatus !== false)
+const tplShowAttach = computed(() => props.template?.config?.showAttachments !== false)
+const showHeaderStatus = computed(() => canSee('status') && (tplShowStatus.value || customColKeys.value.has('status')))
+const showAttachSection = computed(() => canSee('attachments') && tplShowAttach.value)
 
 const visibleCustomCols = computed(() => {
   if (!props.item) return []
@@ -43,16 +50,25 @@ const visibleCustomCols = computed(() => {
 
 const nativeSpecs = computed(() => {
   if (!props.item) return []
-  const defs = [
-    { key: 'model', label: '型号／规格', type: 'text' },
-    { key: 'bodySize', label: '机身尺寸', type: 'text' },
-    { key: 'cutoutSize', label: '开孔／预留', type: 'text', bold: true },
-    { key: 'powerWaterGas', label: '水电气源', type: 'text' },
-    { key: 'plumbingPos', label: '给排水接口', type: 'text' },
-    { key: 'vendorNote', label: '渠道说明', type: 'text' },
-    { key: 'sourceUrl', label: '商品链接', type: 'url' },
-    { key: 'remark', label: '备注', type: 'textarea' }
-  ]
+  const defs = []
+  if (tplShowMoreInfo.value) {
+    defs.push({ key: 'model', label: '型号／规格', type: 'text' })
+  }
+  if (tplShowSpecs.value) {
+    defs.push(
+      { key: 'bodySize', label: '机身尺寸', type: 'text' },
+      { key: 'cutoutSize', label: '开孔／预留', type: 'text', bold: true },
+      { key: 'powerWaterGas', label: '水电气源', type: 'text' },
+      { key: 'plumbingPos', label: '给排水接口', type: 'text' }
+    )
+  }
+  if (tplShowMoreInfo.value) {
+    defs.push(
+      { key: 'vendorNote', label: '渠道说明', type: 'text' },
+      { key: 'sourceUrl', label: '商品链接', type: 'url' },
+      { key: 'remark', label: '备注', type: 'textarea' }
+    )
+  }
   return defs.filter(d => {
     if (!canSee(d.key)) return false
     if (customColKeys.value.has(d.key)) return false
@@ -105,7 +121,7 @@ function displayColValue(col) {
           <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px">
             <span v-if="canSee('category') && item.category" class="badge badge-slate">{{ item.category }}</span>
             <span v-if="canSee('location') && item.location" class="badge badge-blue">{{ item.location }}</span>
-            <span v-if="canSee('status') && item.status" class="badge badge-teal">{{ item.status }}</span>
+            <span v-if="showHeaderStatus && item.status" :class="statusBadgeClass(item.status)">{{ item.status }}</span>
           </div>
           <h3 style="font-size:17px; line-height:1.35; color:#0f172a; word-break:break-word">{{ item.name }}</h3>
         </div>
@@ -141,7 +157,7 @@ function displayColValue(col) {
         </div>
 
         <!-- 附件与图片预览 -->
-        <div v-if="canSee('attachments') && (imageAtts.length || fileAtts.length)" class="detail-section">
+        <div v-if="showAttachSection && (imageAtts.length || fileAtts.length)" class="detail-section">
           <div class="detail-section-title">附件与图纸（{{ imageAtts.length + fileAtts.length }}）</div>
           <div v-if="imageAtts.length" class="detail-img-grid">
             <button
@@ -204,14 +220,15 @@ function displayColValue(col) {
                 >
                   <ExternalLink :size="13" /> {{ formatLinkLabel(getHref(col, getColRawValue(col, item))) }}
                 </a>
-                <span v-else-if="col.type === 'select' && getColRawValue(col, item)" class="badge badge-teal">{{ getColRawValue(col, item) }}</span>
+                <span v-else-if="col.key === 'status' && getColRawValue(col, item)" :class="statusBadgeClass(getColRawValue(col, item))">{{ getColRawValue(col, item) }}</span>
+                <span v-else-if="col.type === 'select' && getColRawValue(col, item)" class="badge badge-slate">{{ getColRawValue(col, item) }}</span>
                 <template v-else>{{ displayColValue(col) }}</template>
               </span>
             </div>
           </div>
         </div>
 
-        <div v-if="!nativeSpecs.length && !visibleCustomCols.length && !(canSee('attachments') && (imageAtts.length || fileAtts.length))" class="small muted" style="text-align:center; padding:18px 0">
+        <div v-if="!nativeSpecs.length && !visibleCustomCols.length && !(showAttachSection && (imageAtts.length || fileAtts.length))" class="small muted" style="text-align:center; padding:18px 0">
           暂无更多参数或附件信息
         </div>
       </div>

@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { Plus, Search, Pencil, Trash2, Image as ImageIcon, Settings2, FileSpreadsheet, FileText, FileCode, Paperclip, ExternalLink, Maximize2, Minimize2 } from 'lucide-vue-next'
 import { fmtMoney, fmtDiff, fileUrl } from '../api.js'
-import { getAllTemplateColumns, getColRawValue, resolveCellHref, formatLinkLabel, parseExtra, formatExtraValue } from '../templateUtils.js'
+import { getAllTemplateColumns, getColRawValue, resolveCellHref, formatLinkLabel, parseExtra, formatExtraValue, statusBadgeClass } from '../templateUtils.js'
 import { useColResize } from '../useColResize.js'
 import ColSettingsPopover from './ColSettingsPopover.vue'
 import ItemDetailModal from './ItemDetailModal.vue'
@@ -316,11 +316,12 @@ function commitQuickEdit(it) {
                   <a v-if="getHref(col, getColRawValue(col, it))" :href="getHref(col, getColRawValue(col, it))" target="_blank" rel="noopener noreferrer" class="cell-link">
                     <ExternalLink :size="12" /> {{ formatLinkLabel(getHref(col, getColRawValue(col, it))) }}
                   </a>
-                  <span v-else-if="col.type === 'select' && getColRawValue(col, it)" class="badge badge-teal">{{ getColRawValue(col, it) }}</span>
+                  <span v-else-if="col.key === 'status' && getColRawValue(col, it)" :class="statusBadgeClass(getColRawValue(col, it))">{{ getColRawValue(col, it) }}</span>
+                  <span v-else-if="col.type === 'select' && getColRawValue(col, it)" class="badge badge-slate">{{ getColRawValue(col, it) }}</span>
                   <span v-else :class="{ 'bold': col.type === 'formula' }">{{ cellVal(it, col) }}</span>
                 </td>
               </template>
-              <td v-if="showStatusCol && isColVisible('status')" class="td-center"><span class="badge" :class="statusBadge(it.status)">{{ it.status }}</span></td>
+              <td v-if="showStatusCol && isColVisible('status')" class="td-center"><span :class="statusBadgeClass(it.status)">{{ it.status }}</span></td>
               <td class="td-right sticky-col-right" style="white-space: nowrap">
                 <button class="btn btn-sm btn-icon" title="编辑/传图" @click="$emit('edit', it)"><Pencil :size="14" /></button>
                 <button class="btn btn-sm btn-icon btn-danger" title="删除" style="margin-left:4px" @click="$emit('delete', it)"><Trash2 :size="14" /></button>

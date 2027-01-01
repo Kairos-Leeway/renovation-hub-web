@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { Plus, Search, Pencil, Trash2, LayoutGrid, List, ExternalLink, Settings2, Image as ImageIcon, FileSpreadsheet, FileText, FileCode, Paperclip, Maximize2, Minimize2 } from 'lucide-vue-next'
 import { fmtMoney, fmtDiff, fileUrl } from '../api.js'
-import { getAllTemplateColumns, getColRawValue, resolveCellHref, formatLinkLabel, parseExtra, formatExtraValue } from '../templateUtils.js'
+import { getAllTemplateColumns, getColRawValue, resolveCellHref, formatLinkLabel, parseExtra, formatExtraValue, statusBadgeClass } from '../templateUtils.js'
 import { useColResize } from '../useColResize.js'
 import ColSettingsPopover from './ColSettingsPopover.vue'
 import ItemDetailModal from './ItemDetailModal.vue'
@@ -224,7 +224,7 @@ function commitQuickPrice(it) {
             <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap">
               <span class="badge badge-blue">{{ it.location }}</span>
               <span class="badge badge-slate">{{ it.category }}</span>
-              <span class="badge" :class="it.unitPrice != null ? 'badge-teal' : 'badge-amber'">{{ it.status }}</span>
+              <span :class="statusBadgeClass(it.status)">{{ it.status }}</span>
             </div>
             <div class="device-name">{{ it.name }}</div>
             <div v-if="it.model" class="small muted">{{ it.model }}</div>
@@ -415,11 +415,12 @@ function commitQuickPrice(it) {
                   <a v-if="getHref(col, getColRawValue(col, it))" :href="getHref(col, getColRawValue(col, it))" target="_blank" rel="noopener noreferrer" class="cell-link">
                     <ExternalLink :size="12" /> {{ formatLinkLabel(getHref(col, getColRawValue(col, it))) }}
                   </a>
-                  <span v-else-if="col.type === 'select' && getColRawValue(col, it)" class="badge badge-teal">{{ getColRawValue(col, it) }}</span>
+                  <span v-else-if="col.key === 'status' && getColRawValue(col, it)" :class="statusBadgeClass(getColRawValue(col, it))">{{ getColRawValue(col, it) }}</span>
+                  <span v-else-if="col.type === 'select' && getColRawValue(col, it)" class="badge badge-slate">{{ getColRawValue(col, it) }}</span>
                   <span v-else :class="{ bold: col.type === 'formula' }">{{ cellVal(it, col) }}</span>
                 </td>
               </template>
-              <td v-if="showStatusCol && isColVisible('status')" class="td-center"><span class="badge" :class="it.unitPrice != null ? 'badge-teal' : 'badge-amber'">{{ it.status }}</span></td>
+              <td v-if="showStatusCol && isColVisible('status')" class="td-center"><span :class="statusBadgeClass(it.status)">{{ it.status }}</span></td>
               <td class="td-right sticky-col-right" style="white-space:nowrap">
                 <button class="btn btn-sm btn-icon" @click="$emit('edit', it)"><Pencil :size="14" /></button>
                 <button class="btn btn-sm btn-icon btn-danger" style="margin-left:4px" @click="$emit('delete', it)"><Trash2 :size="14" /></button>

@@ -73,6 +73,16 @@ export function formatLinkLabel(href) {
   }
 }
 
+export function statusBadgeClass(status) {
+  const s = String(status || '').trim()
+  if (['已签约', '已结清', '已安装', '已到货', '已完成'].includes(s)) return 'status-pill status-pill-green'
+  if (['已下单', '进行中', '施工中'].includes(s)) return 'status-pill status-pill-blue'
+  if (['已选待下单', '待安装', '待发货'].includes(s)) return 'status-pill status-pill-sky'
+  if (['待报价', '待发生', '待询价', '待定', '待确认'].includes(s)) return 'status-pill status-pill-amber'
+  if (['已取消', '作废', '暂缓'].includes(s)) return 'status-pill status-pill-red'
+  return 'status-pill status-pill-slate'
+}
+
 export function getColRawValue(col, item, extraObj = null) {
   if (!col || !col.key) return undefined
   if (NATIVE_FIELD_KEYS.has(col.key) && item && item[col.key] !== undefined && item[col.key] !== null && String(item[col.key]).trim() !== '') {
