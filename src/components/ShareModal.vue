@@ -520,7 +520,7 @@ async function copyLink(s) {
                     <span class="viewer-dot" style="width:5.5px; height:5.5px" /> 在线
                   </span>
                   <span v-else class="badge badge-slate" style="font-size:10.5px">离线</span>
-                  <strong class="num small" style="color:#0f172a">{{ v.visitorName ? `${v.visitorName}（${v.ip}）` : v.ip }}</strong>
+                  <strong class="small" style="color:#0f172a">{{ v.visitorName || '未命名访客' }}</strong>
                   <span class="small muted">{{ v.device }}</span>
                   <span v-if="v.activeTabName" class="badge badge-blue" style="font-size:10px">{{ v.activeTabName }}</span>
                   <span class="small muted num" style="margin-left:auto">

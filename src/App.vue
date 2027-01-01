@@ -757,11 +757,11 @@ onUnmounted(() => {
               class="dock-icon-btn dock-share-btn"
               :class="{ 'has-viewers': shareViewers.totalOnline > 0 }"
               style="color:#7dd3fc"
-              :title="shareViewers.totalOnline > 0 ? `当前 ${shareViewers.totalOnline} 个在线查看（${shareViewers.uniqueOnlineIps} 个 IP）` : '只读分享与在线查看'"
+              :title="shareViewers.totalOnline > 0 ? `当前 ${shareViewers.totalOnline} 人在线查看` : '只读分享与在线查看'"
               @click="viewersPopoverOpen = false; shareModalVisible = true"
             >
               <Share2 :size="15" />
-              <span v-if="shareViewers.totalOnline > 0" class="dock-viewer-badge num">{{ shareViewers.uniqueOnlineIps || shareViewers.totalOnline }}</span>
+              <span v-if="shareViewers.totalOnline > 0" class="dock-viewer-badge num">{{ shareViewers.totalOnline }}</span>
             </button>
 
             <div
@@ -777,7 +777,7 @@ onUnmounted(() => {
                   <span>实时查看分享页</span>
                 </span>
                 <span class="small num" :style="{ color: shareViewers.totalOnline > 0 ? '#4ade80' : '#94a3b8', fontWeight: 600 }">
-                  {{ shareViewers.uniqueOnlineIps || 0 }} 个 IP · {{ shareViewers.totalOnline || 0 }} 终端
+                  {{ shareViewers.totalOnline || 0 }} 人在线
                 </span>
               </div>
 
@@ -789,7 +789,7 @@ onUnmounted(() => {
                   <span class="viewer-dot" />
                   <div style="flex:1; min-width:0">
                     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
-                      <strong class="num" style="color:#f8fafc; font-size:12px">{{ v.visitorName ? `${v.visitorName}（${v.ip}）` : v.ip }}</strong>
+                      <strong style="color:#f8fafc; font-size:12px">{{ v.visitorName || '未命名访客' }}</strong>
                       <span style="color:#94a3b8; font-size:11px">{{ v.device }}</span>
                     </div>
                     <div style="color:#cbd5e1; font-size:11px; margin-top:2px; display:flex; justify-content:space-between; gap:6px">
