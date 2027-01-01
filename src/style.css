@@ -2020,20 +2020,20 @@ tbody > tr:not(.locate-highlight):hover > td {
 /* 最近 7 天有修改：现代柔和渐变 + 厚顶边条 + 醒目呼吸灯（仅分享页） */
 @keyframes recentPulse {
   0%, 100% {
-    transform: scale(0.95);
-    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.72), 0 0 8px rgba(244, 63, 94, 0.45);
+    transform: scale(0.92);
+    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.65);
   }
   50% {
-    transform: scale(1.12);
-    box-shadow: 0 0 0 7px rgba(244, 63, 94, 0), 0 0 12px rgba(244, 63, 94, 0.6);
+    transform: scale(1.08);
+    box-shadow: 0 0 0 6px rgba(244, 63, 94, 0);
   }
 }
 @keyframes cardBreathe {
   0%, 100% {
-    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06), 0 0 0 0 rgba(244, 63, 94, 0), inset 0 4px 0 #6366f1;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05), 0 0 0 0 rgba(244, 63, 94, 0);
   }
   50% {
-    box-shadow: 0 10px 28px rgba(99, 102, 241, 0.16), 0 0 0 2.5px rgba(244, 63, 94, 0.18), inset 0 4px 0 #f43f5e;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08), 0 0 0 1.5px rgba(244, 63, 94, 0.22);
   }
 }
 @keyframes cardBgShift {
@@ -2042,37 +2042,37 @@ tbody > tr:not(.locate-highlight):hover > td {
 }
 @keyframes rowBreathe {
   0%, 100% {
-    box-shadow: inset 4px 0 0 #6366f1;
+    box-shadow: inset 3px 0 0 rgba(244, 63, 94, 0.72);
   }
   50% {
-    box-shadow: inset 4px 0 0 #f43f5e, inset 12px 0 16px -10px rgba(244, 63, 94, 0.42);
+    box-shadow: inset 3px 0 0 #f43f5e, inset 10px 0 14px -10px rgba(244, 63, 94, 0.35);
   }
 }
 tr.row-recent {
-  background: linear-gradient(90deg, rgba(255, 241, 242, 0.55) 0%, rgba(238, 242, 255, 0.35) 38%, rgba(255, 255, 255, 0) 100%) !important;
+  background: linear-gradient(90deg, rgba(255, 241, 242, 0.42) 0%, rgba(255, 255, 255, 0) 40%) !important;
 }
 tr.row-recent > td:first-child {
-  box-shadow: inset 4px 0 0 #f43f5e;
-  animation: rowBreathe 2.6s ease-in-out infinite;
+  box-shadow: inset 3px 0 0 #f43f5e;
+  animation: rowBreathe 2.4s ease-in-out infinite;
 }
 tr.row-recent:hover {
-  background: linear-gradient(90deg, rgba(255, 241, 242, 0.8) 0%, rgba(238, 242, 255, 0.55) 55%, rgba(248, 250, 252, 0.9) 100%) !important;
+  background: linear-gradient(90deg, rgba(255, 241, 242, 0.65) 0%, rgba(248, 250, 252, 0.9) 55%) !important;
 }
 .device-card.card-recent {
-  border: 1px solid rgba(148, 163, 184, 0.32);
-  border-top: 4px solid transparent;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  border-top: 3px solid transparent;
   background:
-    linear-gradient(150deg, #fff5f6 0%, #ffffff 42%, #f5f7ff 100%) padding-box,
-    linear-gradient(90deg, #6366f1 0%, #a855f7 48%, #f43f5e 100%) border-box;
+    linear-gradient(180deg, rgba(255, 241, 242, 0.38) 0%, #ffffff 72px) padding-box,
+    linear-gradient(90deg, #6366f1 0%, #ec4899 52%, #f43f5e 100%) border-box;
   background-size: 100% 100%, 200% 100%;
   animation:
     cardRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards,
-    cardBreathe 2.8s ease-in-out 0.32s infinite,
-    cardBgShift 5s ease-in-out infinite;
+    cardBreathe 2.6s ease-in-out 0.32s infinite,
+    cardBgShift 6s ease-in-out infinite;
 }
 .device-card.card-recent:hover {
   animation-play-state: paused;
-  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.12), 0 0 0 2.5px rgba(244, 63, 94, 0.22);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.1), 0 0 0 1.5px rgba(244, 63, 94, 0.28);
 }
 @media (prefers-reduced-motion: reduce) {
   .device-card.card-recent,
@@ -2155,7 +2155,7 @@ tr.row-recent:hover {
   border-radius: 12px;
   background: linear-gradient(120deg, rgba(255, 241, 242, 0.96) 0%, rgba(245, 243, 255, 0.96) 55%, rgba(238, 242, 255, 0.96) 100%);
   border: 1px solid rgba(244, 63, 94, 0.22);
-  border-left: 4px solid #f43f5e;
+  border-left: 3px solid #f43f5e;
   color: #0f172a;
   font-size: 13px;
   box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
