@@ -143,7 +143,7 @@ function displayColValue(col) {
           <span style="display:inline-flex; align-items:center; gap:6px">
             <span class="recent-dot" /> 此项在最近 7 天内有更新
           </span>
-          <span class="num small" style="color:#b45309">{{ formatDateTime(item.updatedAt) }}</span>
+          <span class="num small" style="color:#4338ca">{{ formatDateTime(item.updatedAt) }}</span>
         </div>
         <!-- 金额汇总卡 -->
         <div v-if="hasMoneyRow" class="detail-price-grid">

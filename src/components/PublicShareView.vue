@@ -239,7 +239,7 @@ onMounted(async () => {
           type="button"
           class="btn btn-sm btn-icon"
           aria-label="关闭提醒"
-          style="background:rgba(255,255,255,0.65); border:1px solid #fcd34d; color:#92400e"
+          style="background:rgba(255,255,255,0.75); border:1px solid rgba(99,102,241,0.28); color:#3730a3"
           @click="showUpdateNotice = false"
         >
           <X :size="14" />

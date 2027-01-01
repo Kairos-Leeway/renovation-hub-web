@@ -2017,49 +2017,63 @@ tbody > tr:not(.locate-highlight):hover > td {
   border-color: #cbd5e1;
 }
 
-/* 最近 3 天有修改：置顶高亮样式 */
+/* 最近 7 天有修改：现代柔和渐变呼吸效果（仅分享页） */
 @keyframes recentPulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.62); }
-  50% { box-shadow: 0 0 0 5px rgba(245, 158, 11, 0); }
+  0%, 100% {
+    opacity: 0.78;
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.55);
+  }
+  50% {
+    opacity: 1;
+    box-shadow: 0 0 0 5px rgba(99, 102, 241, 0);
+  }
 }
 @keyframes cardBreathe {
   0%, 100% {
-    border-color: #fcd34d;
-    box-shadow: 0 4px 16px rgba(245, 158, 11, 0.14), 0 0 0 0 rgba(245, 158, 11, 0.22), inset 0 3px 0 #f59e0b;
+    box-shadow: 0 4px 16px rgba(99, 102, 241, 0.08), 0 0 0 0 rgba(56, 189, 248, 0);
+    filter: brightness(1);
   }
   50% {
-    border-color: #f59e0b;
-    box-shadow: 0 8px 26px rgba(245, 158, 11, 0.28), 0 0 0 3px rgba(251, 191, 36, 0.26), inset 0 3px 0 #d97706;
+    box-shadow: 0 10px 28px rgba(59, 130, 246, 0.19), 0 0 0 3px rgba(125, 211, 252, 0.22);
+    filter: brightness(1.01);
   }
+}
+@keyframes cardBgShift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
 }
 @keyframes rowBreathe {
   0%, 100% {
-    box-shadow: inset 3.5px 0 0 #f59e0b;
+    box-shadow: inset 3.5px 0 0 rgba(99, 102, 241, 0.65);
   }
   50% {
-    box-shadow: inset 4.5px 0 0 #d97706, inset 10px 0 12px -8px rgba(245, 158, 11, 0.45);
+    box-shadow: inset 4px 0 0 #0ea5e9, inset 12px 0 16px -10px rgba(56, 189, 248, 0.45);
   }
 }
 tr.row-recent {
-  background: linear-gradient(90deg, rgba(254, 243, 199, 0.62) 0%, rgba(255, 251, 235, 0.36) 42%, rgba(255, 255, 255, 0) 100%) !important;
+  background: linear-gradient(90deg, rgba(224, 242, 254, 0.55) 0%, rgba(238, 242, 255, 0.32) 38%, rgba(255, 255, 255, 0) 100%) !important;
 }
 tr.row-recent > td:first-child {
-  box-shadow: inset 3.5px 0 0 #f59e0b;
-  animation: rowBreathe 2.8s ease-in-out infinite;
+  box-shadow: inset 3.5px 0 0 rgba(99, 102, 241, 0.65);
+  animation: rowBreathe 3.4s ease-in-out infinite;
 }
 tr.row-recent:hover {
-  background: linear-gradient(90deg, rgba(254, 243, 199, 0.85) 0%, rgba(240, 247, 255, 0.85) 100%) !important;
+  background: linear-gradient(90deg, rgba(224, 242, 254, 0.8) 0%, rgba(238, 242, 255, 0.55) 55%, rgba(248, 250, 252, 0.9) 100%) !important;
 }
 .device-card.card-recent {
-  border-color: #fcd34d;
-  background: linear-gradient(180deg, #fffdf5 0%, #ffffff 42%);
-  box-shadow: 0 4px 16px rgba(245, 158, 11, 0.14), inset 0 3px 0 #f59e0b;
-  animation: cardRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards, cardBreathe 2.8s ease-in-out 0.32s infinite;
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(145deg, #f4f7ff 0%, #ffffff 48%, #f0f9ff 100%) padding-box,
+    linear-gradient(135deg, rgba(99, 102, 241, 0.62), rgba(59, 130, 246, 0.48), rgba(6, 182, 212, 0.58)) border-box;
+  background-size: 100% 100%, 220% 220%;
+  animation:
+    cardRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards,
+    cardBreathe 3.6s ease-in-out 0.32s infinite,
+    cardBgShift 6s ease-in-out infinite;
 }
 .device-card.card-recent:hover {
   animation-play-state: paused;
-  border-color: #f59e0b;
-  box-shadow: 0 12px 30px rgba(245, 158, 11, 0.3), 0 0 0 3px rgba(251, 191, 36, 0.28), inset 0 3px 0 #d97706;
+  box-shadow: 0 14px 32px rgba(59, 130, 246, 0.22), 0 0 0 3px rgba(125, 211, 252, 0.28);
 }
 @media (prefers-reduced-motion: reduce) {
   .device-card.card-recent,
@@ -2077,18 +2091,18 @@ tr.row-recent:hover {
   font-size: 10.5px;
   font-weight: 700;
   line-height: 1.35;
-  color: #b45309;
-  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
-  border: 1px solid #fcd34d;
+  color: #3730a3;
+  background: linear-gradient(135deg, #eef2ff 0%, #e0f2fe 100%);
+  border: 1px solid rgba(99, 102, 241, 0.28);
   white-space: nowrap;
 }
 .recent-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #f59e0b;
+  background: linear-gradient(135deg, #6366f1 0%, #06b6d4 100%);
   flex-shrink: 0;
-  animation: recentPulse 2.2s ease-in-out infinite;
+  animation: recentPulse 2.6s ease-in-out infinite;
 }
 .recent-summary-pill {
   display: inline-flex;
@@ -2098,9 +2112,9 @@ tr.row-recent:hover {
   border-radius: 999px;
   font-size: 11.5px;
   font-weight: 600;
-  color: #92400e;
-  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
-  border: 1px solid #fcd34d;
+  color: #3730a3;
+  background: linear-gradient(135deg, #eef2ff 0%, #e0f2fe 100%);
+  border: 1px solid rgba(99, 102, 241, 0.24);
   white-space: nowrap;
 }
 .meta-updated {
@@ -2113,7 +2127,7 @@ tr.row-recent:hover {
   white-space: nowrap;
 }
 .meta-updated.is-recent {
-  color: #b45309;
+  color: #4338ca;
   font-weight: 500;
 }
 .detail-recent-banner {
@@ -2124,9 +2138,9 @@ tr.row-recent:hover {
   gap: 8px;
   padding: 9px 12px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
-  border: 1px solid #fcd34d;
-  color: #92400e;
+  background: linear-gradient(135deg, #eef2ff 0%, #e0f2fe 100%);
+  border: 1px solid rgba(99, 102, 241, 0.25);
+  color: #1e3a8a;
   font-size: 12.5px;
   font-weight: 600;
 }
@@ -2137,28 +2151,30 @@ tr.row-recent:hover {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 9px 14px;
+  padding: 10px 14px;
   margin-bottom: 10px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 65%, #fde68a 100%);
-  border: 1px solid #fcd34d;
-  color: #78350f;
+  background: linear-gradient(120deg, rgba(238, 242, 255, 0.95) 0%, rgba(224, 242, 254, 0.95) 55%, rgba(236, 254, 255, 0.95) 100%);
+  border: 1px solid rgba(99, 102, 241, 0.24);
+  color: #1e293b;
   font-size: 13px;
-  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.14);
+  box-shadow: 0 4px 16px rgba(59, 130, 246, 0.08);
+  backdrop-filter: blur(8px);
 }
 .share-update-chip {
-  border: 1px solid #f59e0b;
-  background: rgba(255, 255, 255, 0.85);
-  color: #92400e;
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  background: rgba(255, 255, 255, 0.88);
+  color: #3730a3;
   border-radius: 999px;
   padding: 2px 10px;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.14s ease, transform 0.12s ease;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
 }
 .share-update-chip:hover {
   background: #fff;
+  border-color: rgba(14, 165, 233, 0.55);
   transform: translateY(-1px);
 }
 .tab-update-badge {
@@ -2174,12 +2190,12 @@ tr.row-recent:hover {
   font-weight: 700;
   line-height: 1;
   color: #fff;
-  background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
-  box-shadow: 0 1px 4px rgba(217, 119, 6, 0.35);
+  background: linear-gradient(135deg, #6366f1 0%, #0ea5e9 100%);
+  box-shadow: 0 2px 6px rgba(99, 102, 241, 0.32);
 }
 .chip.active .tab-update-badge {
-  background: #fbbf24;
-  color: #78350f;
+  background: linear-gradient(135deg, #818cf8 0%, #38bdf8 100%);
+  color: #fff;
   box-shadow: none;
 }
 .detail-modal-box {
