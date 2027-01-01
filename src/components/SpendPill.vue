@@ -55,18 +55,19 @@ const fillWidth = computed(() => `${Math.max(Math.min(props.pct, 100), 8)}%`)
   align-items: center;
   padding: 4px 12px;
   border-radius: 12px;
-  border: 1px solid rgba(110, 231, 183, 0.28);
-  background: rgba(15, 23, 42, 0.58);
-  color: #e2e8f0;
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  background: rgba(255, 255, 255, 0.88);
+  color: #182230;
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
   overflow: hidden;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  transition: border-color 0.2s ease;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 8px -3px rgba(16, 185, 129, 0.14);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 .liquid-pill:hover {
-  border-color: rgba(110, 231, 183, 0.58);
+  border-color: rgba(16, 185, 129, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 12px -3px rgba(16, 185, 129, 0.22);
 }
 .liquid-fill {
   position: absolute;
@@ -83,9 +84,9 @@ const fillWidth = computed(() => `${Math.max(Math.min(props.pct, 100), 8)}%`)
   overflow: hidden;
   background: linear-gradient(
     90deg,
-    rgba(16, 185, 129, 0.20) 0%,
-    rgba(52, 211, 153, 0.30) 65%,
-    rgba(56, 189, 248, 0.34) 100%
+    rgba(16, 185, 129, 0.12) 0%,
+    rgba(52, 211, 153, 0.18) 65%,
+    rgba(56, 189, 248, 0.18) 100%
   );
 }
 .aurora-blob {
@@ -99,7 +100,7 @@ const fillWidth = computed(() => `${Math.max(Math.min(props.pct, 100), 8)}%`)
   height: 160%;
   left: -15%;
   top: -30%;
-  background: rgba(110, 231, 183, 0.55);
+  background: rgba(52, 211, 153, 0.28);
   animation: blobOrbitA 6s linear infinite;
 }
 .blob-b {
@@ -107,7 +108,7 @@ const fillWidth = computed(() => `${Math.max(Math.min(props.pct, 100), 8)}%`)
   height: 150%;
   right: -10%;
   bottom: -40%;
-  background: rgba(56, 189, 248, 0.50);
+  background: rgba(56, 189, 248, 0.24);
   animation: blobOrbitB 5.2s linear infinite;
 }
 @keyframes blobOrbitA {
@@ -156,7 +157,6 @@ const fillWidth = computed(() => `${Math.max(Math.min(props.pct, 100), 8)}%`)
   align-items: flex-end;
   gap: 1px;
   line-height: 1.15;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 .liquid-top {
   display: inline-flex;
@@ -164,21 +164,21 @@ const fillWidth = computed(() => `${Math.max(Math.min(props.pct, 100), 8)}%`)
   gap: 6px;
 }
 .liquid-paid {
-  color: #6ee7b7;
+  color: #047857;
   font-size: 13px;
   font-weight: 700;
 }
 .liquid-sub {
   font-size: 10px;
-  color: rgba(226, 232, 240, 0.78);
+  color: #475569;
   letter-spacing: 0.01em;
 }
 .liquid-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #6ee7b7;
-  box-shadow: 0 0 8px rgba(110, 231, 183, 0.9);
+  background: #10b981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.65);
   animation: dotBreath 2.2s ease-in-out infinite;
 }
 @keyframes dotBreath {
@@ -187,9 +187,9 @@ const fillWidth = computed(() => `${Math.max(Math.min(props.pct, 100), 8)}%`)
 }
 .liquid-pct {
   font-size: 10.5px;
-  color: #a7f3d0;
-  background: rgba(15, 23, 42, 0.45);
-  border: 1px solid rgba(110, 231, 183, 0.25);
+  color: #047857;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(16, 185, 129, 0.28);
   padding: 0 5px;
   border-radius: 999px;
 }

@@ -833,20 +833,20 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div style="height:100vh; overflow:hidden; background:#f4f6f9; display:flex; flex-direction:column">
-    <!-- 顶部只读栏 -->
-    <header style="flex-shrink:0; background:#0f172a; color:#fff; padding:10px 20px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; box-shadow:0 2px 10px rgba(15,23,42,0.16)">
+  <div style="height:100vh; overflow:hidden; background:var(--bg); display:flex; flex-direction:column">
+    <!-- 顶部只读栏（云雾磨砂浅色，与甲方顶栏统一视觉） -->
+    <header style="flex-shrink:0; background:rgba(255,255,255,0.82); backdrop-filter:blur(20px) saturate(165%); color:#182230; padding:10px 20px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; border-bottom:1px solid rgba(15,23,42,0.08); box-shadow:0 4px 16px -8px rgba(15,23,42,0.08); z-index:20">
       <div style="display:flex; align-items:center; gap:10px">
-        <span style="display:inline-flex; align-items:center; gap:4px; background:rgba(56,189,248,0.18); border:1px solid rgba(125,211,252,0.3); color:#7dd3fc; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px">
+        <span style="display:inline-flex; align-items:center; gap:4px; background:#eff6ff; border:1px solid #bfdbfe; color:#1d4ed8; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px">
           <Lock :size="11" /> 只读分享
         </span>
         <div>
-          <span style="font-size:15px; font-weight:700">{{ data?.houseName || '装修清单' }}</span>
-          <span v-if="data?.title" style="font-size:12.5px; color:#cbd5e1; margin-left:10px">{{ data.title }}</span>
+          <span style="font-size:15px; font-weight:700; color:#182230">{{ data?.houseName || '装修清单' }}</span>
+          <span v-if="data?.title" style="font-size:12.5px; color:#64748b; margin-left:10px">{{ data.title }}</span>
         </div>
       </div>
       <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap">
-        <span v-if="!loading && !errorMsg && !isLocked && visitorName" class="badge" style="background:rgba(255,255,255,0.12); color:#f8fafc; gap:4px; padding:3px 9px">
+        <span v-if="!loading && !errorMsg && !isLocked && visitorName" class="badge" style="background:#f1f5f9; border:1px solid rgba(15,23,42,0.08); color:#334155; gap:4px; padding:3px 9px">
           <User :size="11" /> {{ visitorName }}
         </span>
         <span v-if="!loading && !errorMsg && !isLocked" class="live-sync-pill" :class="{ 'is-error': pollError }" :title="pollError ? '暂时无法检测更新' : '每 15 秒自动检测最新改动'">
@@ -875,14 +875,14 @@ onUnmounted(() => {
             v-if="data?.hasAccessCode"
             type="button"
             class="dock-icon-btn"
-            style="color:#fca5a5"
+            style="color:#dc2626"
             title="退出当前授权会话"
             @click="exitShareAuth"
           >
             <LogOut :size="14" />
           </button>
         </template>
-        <div v-if="data?.expiresAt" style="font-size:11.5px; color:#94a3b8; background:rgba(255,255,255,0.08); padding:3px 9px; border-radius:6px">
+        <div v-if="data?.expiresAt" style="font-size:11.5px; color:#64748b; background:#f1f5f9; border:1px solid rgba(15,23,42,0.06); padding:3px 9px; border-radius:6px">
           有效期至 {{ String(data.expiresAt).slice(0, 10) }}
         </div>
       </div>

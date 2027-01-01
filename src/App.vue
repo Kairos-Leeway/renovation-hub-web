@@ -627,9 +627,9 @@ onUnmounted(() => {
             :title="currentHouseName"
             @click="houseMenuOpen = !houseMenuOpen; spendPopoverOpen = false; userMenuOpen = false"
           >
-            <Home :size="15" style="color:#7dd3fc; flex-shrink:0" />
+            <Home :size="15" style="color:#2563eb; flex-shrink:0" />
             <span class="dock-house-name">{{ currentHouseName }}</span>
-            <ChevronDown :size="13" style="color:#94a3b8; flex-shrink:0; transition:transform 0.15s" :style="{ transform: houseMenuOpen ? 'rotate(180deg)' : 'none' }" />
+            <ChevronDown :size="13" style="color:#64748b; flex-shrink:0; transition:transform 0.15s" :style="{ transform: houseMenuOpen ? 'rotate(180deg)' : 'none' }" />
           </button>
 
           <div v-if="houseMenuOpen" class="dock-popover" style="left:0; width:250px">
@@ -642,13 +642,13 @@ onUnmounted(() => {
               @click="houseMenuOpen = false; switchHouse(h.id)"
             >
               <span style="word-break:break-word">{{ h.name }}</span>
-              <Check v-if="h.id === activeHouseId" :size="13" style="color:#7dd3fc; flex-shrink:0" />
+              <Check v-if="h.id === activeHouseId" :size="13" style="color:#2563eb; flex-shrink:0" />
             </button>
             <div class="dock-pop-divider"></div>
             <button
               type="button"
               class="dock-pop-item"
-              style="color:#fcd34d"
+              style="color:#b45309"
               @click="houseMenuOpen = false; stageModalVisible = true"
             >
               <span>装修阶段配置</span>
@@ -657,7 +657,7 @@ onUnmounted(() => {
             <button
               type="button"
               class="dock-pop-item"
-              style="color:#93c5fd"
+              style="color:#2563eb"
               @click="houseMenuOpen = false; houseModalVisible = true"
             >
               + 管理／新增房产
@@ -707,18 +707,18 @@ onUnmounted(() => {
                 <span>实际已付 / 总预算</span>
                 <span class="spend-card-pct num">{{ paidPct.toFixed(1) }}%</span>
               </div>
-              <div class="sidebar-foot-val num" style="color:#4ade80">¥ {{ fmtMoney(overallPaid) }}</div>
+              <div class="sidebar-foot-val num" style="color:#047857">¥ {{ fmtMoney(overallPaid) }}</div>
               <div class="spend-bar">
                 <div class="spend-bar-fill" :style="{ width: `${paidPct}%` }"></div>
               </div>
               <div class="spend-rows">
                 <div class="spend-row">
-                  <span style="color:#cbd5e1"><span class="spend-dot" style="background:#94a3b8"></span>总计</span>
-                  <span style="color:#fff; font-weight:600">¥ {{ fmtMoney(overallTotal) }}</span>
+                  <span style="color:#475569"><span class="spend-dot" style="background:#94a3b8"></span>总计</span>
+                  <span style="color:#182230; font-weight:600">¥ {{ fmtMoney(overallTotal) }}</span>
                 </div>
                 <div class="spend-row">
-                  <span><span class="spend-dot" style="background:#fbbf24"></span>待付</span>
-                  <span style="color:#fbbf24; font-weight:600">¥ {{ fmtMoney(remainingAmount) }}</span>
+                  <span><span class="spend-dot" style="background:#d97706"></span>待付</span>
+                  <span style="color:#b45309; font-weight:600">¥ {{ fmtMoney(remainingAmount) }}</span>
                 </div>
               </div>
               <div v-if="groupSpendStats.length" class="spend-groups" style="max-height:220px">
@@ -742,7 +742,7 @@ onUnmounted(() => {
           <button class="dock-icon-btn" title="全员操作日志" @click="openAuditLog(null)"><ScrollText :size="15" /></button>
           <button
             class="dock-icon-btn"
-            style="color:#fbbf24"
+            style="color:#d97706"
             :title="currentStageName ? `当前阶段：${currentStageName}（${currentStageIdx + 1}/${houseStages.length}）· 点击配置` : '配置装修阶段'"
             @click="stageModalVisible = true"
           ><Milestone :size="15" /></button>
@@ -756,7 +756,7 @@ onUnmounted(() => {
             <button
               class="dock-icon-btn dock-share-btn"
               :class="{ 'has-viewers': shareViewers.totalOnline > 0 }"
-              style="color:#7dd3fc"
+              style="color:#2563eb"
               :title="shareViewers.totalOnline > 0 ? `当前 ${shareViewers.totalOnline} 人在线查看` : '只读分享与在线查看'"
               @click="viewersPopoverOpen = false; shareModalVisible = true"
             >
@@ -772,16 +772,16 @@ onUnmounted(() => {
               @mouseleave="scheduleHideViewersPopover"
             >
               <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px">
-                <span style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; color:#fff">
-                  <Eye :size="14" style="color:#4ade80" />
+                <span style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; color:#182230">
+                  <Eye :size="14" style="color:#059669" />
                   <span>实时查看分享页</span>
                 </span>
-                <span class="small num" :style="{ color: shareViewers.totalOnline > 0 ? '#4ade80' : '#94a3b8', fontWeight: 600 }">
+                <span class="small num" :style="{ color: shareViewers.totalOnline > 0 ? '#059669' : '#64748b', fontWeight: 600 }">
                   {{ shareViewers.totalOnline || 0 }} 人在线
                 </span>
               </div>
 
-              <div v-if="!(shareViewers.online || []).length" class="small" style="color:#94a3b8; padding:10px 4px; text-align:center">
+              <div v-if="!(shareViewers.online || []).length" class="small" style="color:#64748b; padding:10px 4px; text-align:center">
                 当前暂无在线查看者
               </div>
               <div v-else style="display:flex; flex-direction:column; gap:6px; max-height:220px; overflow-y:auto">
@@ -789,14 +789,14 @@ onUnmounted(() => {
                   <span class="viewer-dot" />
                   <div style="flex:1; min-width:0">
                     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
-                      <strong style="color:#f8fafc; font-size:12px">{{ v.visitorName || '未命名访客' }}</strong>
-                      <span style="color:#94a3b8; font-size:11px">{{ v.device }}</span>
+                      <strong style="color:#182230; font-size:12px">{{ v.visitorName || '未命名访客' }}</strong>
+                      <span style="color:#64748b; font-size:11px">{{ v.device }}</span>
                     </div>
-                    <div style="color:#cbd5e1; font-size:11px; margin-top:2px; display:flex; justify-content:space-between; gap:6px">
+                    <div style="color:#475569; font-size:11px; margin-top:2px; display:flex; justify-content:space-between; gap:6px">
                       <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap">
                         {{ v.shareTitle }}<template v-if="v.activeTabName"> · 正在看「{{ v.activeTabName }}」</template>
                       </span>
-                      <span class="num" style="color:#4ade80; flex-shrink:0">{{ formatViewerAgo(v.lastSeenAt) }}</span>
+                      <span class="num" style="color:#059669; flex-shrink:0">{{ formatViewerAgo(v.lastSeenAt) }}</span>
                     </div>
                   </div>
                 </div>
@@ -806,7 +806,7 @@ onUnmounted(() => {
               <button
                 type="button"
                 class="dock-pop-item"
-                style="color:#7dd3fc; justify-content:center; font-weight:600"
+                style="color:#2563eb; justify-content:center; font-weight:600"
                 @click="viewersPopoverOpen = false; shareModalVisible = true"
               >
                 管理分享与查看全部访问日志 →
@@ -824,7 +824,7 @@ onUnmounted(() => {
               {{ (currentUser.displayName || currentUser.username || 'U').slice(0, 1).toUpperCase() }}
             </button>
             <div v-if="userMenuOpen" class="dock-popover" style="right:0; width:170px">
-              <div style="padding:6px 10px; font-size:12px; color:#94a3b8; border-bottom:1px solid rgba(255,255,255,0.1); margin-bottom:4px">
+              <div style="padding:6px 10px; font-size:12px; color:#64748b; border-bottom:1px solid rgba(15,23,42,0.08); margin-bottom:4px">
                 {{ currentUser.displayName || currentUser.username }}
               </div>
               <button v-if="isAdmin" class="dock-pop-item" @click="userMenuOpen = false; inviteModalVisible = true">
@@ -833,7 +833,7 @@ onUnmounted(() => {
               <button class="dock-pop-item" @click="userMenuOpen = false; pwdModalVisible = true">
                 <span style="display:flex; align-items:center; gap:6px"><KeyRound :size="13" /> 修改密码</span>
               </button>
-              <button class="dock-pop-item" style="color:#fca5a5" @click="userMenuOpen = false; logout()">
+              <button class="dock-pop-item" style="color:#dc2626" @click="userMenuOpen = false; logout()">
                 <span style="display:flex; align-items:center; gap:6px"><LogOut :size="13" /> 退出登录</span>
               </button>
             </div>
