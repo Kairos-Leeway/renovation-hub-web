@@ -164,8 +164,9 @@ const activeSheet = computed(() => sheets.value[activeSheetIdx.value] || null)
 </script>
 
 <template>
+  <Teleport to="body">
   <!-- 图片灯箱（支持滚轮缩放、拖拽平移、双击放大、旋转） -->
-  <div v-if="image && fileKind === 'image'" class="lightbox" style="overflow:hidden" @click.self="$emit('close')" @wheel.prevent="onImgWheel">
+  <div v-if="image && fileKind === 'image'" class="lightbox" style="overflow:hidden; z-index:1200" @click.self="$emit('close')" @wheel.prevent="onImgWheel">
     <button class="lightbox-close" @click="$emit('close')">×</button>
     <img
       :src="resolvedUrl"
@@ -313,4 +314,5 @@ const activeSheet = computed(() => sheets.value[activeSheetIdx.value] || null)
       </div>
     </div>
   </div>
+  </Teleport>
 </template>

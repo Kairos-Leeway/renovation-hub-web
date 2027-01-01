@@ -114,8 +114,9 @@ function displayColValue(col) {
 </script>
 
 <template>
-  <div v-if="visible && item" class="modal-mask" @click.self="$emit('close')">
-    <div class="modal-box detail-modal-box">
+  <Teleport to="body">
+    <div v-if="visible && item" class="modal-mask" style="z-index: 900" @click.self="$emit('close')">
+      <div class="modal-box detail-modal-box">
       <div class="modal-head" style="align-items:flex-start; gap:12px">
         <div style="min-width:0; flex:1">
           <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px">
@@ -158,7 +159,10 @@ function displayColValue(col) {
 
         <!-- 附件与图片预览 -->
         <div v-if="showAttachSection && (imageAtts.length || fileAtts.length)" class="detail-section">
-          <div class="detail-section-title">附件与图纸（{{ imageAtts.length + fileAtts.length }}）</div>
+          <div class="detail-section-title" style="display:flex; justify-content:space-between; align-items:center">
+            <span>附件与图纸（{{ imageAtts.length + fileAtts.length }}）</span>
+            <span class="small muted" style="font-weight:400">点击可放大／预览</span>
+          </div>
           <div v-if="imageAtts.length" class="detail-img-grid">
             <button
               v-for="att in imageAtts"
@@ -167,7 +171,10 @@ function displayColValue(col) {
               class="detail-img-card"
               @click="$emit('preview', att)"
             >
-              <img :src="fileUrl(att.url)" :alt="att.fileName" loading="lazy" />
+              <div style="position:relative; width:100%">
+                <img :src="fileUrl(att.url)" :alt="att.fileName" loading="lazy" />
+                <span style="position:absolute; right:5px; bottom:5px; background:rgba(15,23,42,0.68); color:#fff; font-size:10px; padding:2px 6px; border-radius:999px; backdrop-filter:blur(2px)">查看大图</span>
+              </div>
               <span class="detail-img-name">{{ att.caption || att.fileName }}</span>
             </button>
           </div>
@@ -177,14 +184,17 @@ function displayColValue(col) {
               :key="att.id"
               type="button"
               class="btn btn-sm"
-              style="justify-content:flex-start; text-align:left; height:auto; padding:8px 10px; font-size:12.5px; word-break:break-all; white-space:normal"
+              style="justify-content:space-between; text-align:left; height:auto; padding:8px 10px; font-size:12.5px; gap:8px"
               @click="$emit('preview', att)"
             >
-              <FileSpreadsheet v-if="attType(att) === 'excel'" :size="15" style="color:#16a34a; flex-shrink:0" />
-              <FileText v-else-if="attType(att) === 'pdf'" :size="15" style="color:#dc2626; flex-shrink:0" />
-              <FileCode v-else-if="attType(att) === 'cad'" :size="15" style="color:#7c3aed; flex-shrink:0" />
-              <Paperclip v-else :size="15" style="color:#64748b; flex-shrink:0" />
-              <span>{{ att.fileName }}</span>
+              <span style="display:inline-flex; align-items:center; gap:7px; min-width:0; flex:1; word-break:break-all; white-space:normal">
+                <FileSpreadsheet v-if="attType(att) === 'excel'" :size="15" style="color:#16a34a; flex-shrink:0" />
+                <FileText v-else-if="attType(att) === 'pdf'" :size="15" style="color:#dc2626; flex-shrink:0" />
+                <FileCode v-else-if="attType(att) === 'cad'" :size="15" style="color:#7c3aed; flex-shrink:0" />
+                <Paperclip v-else :size="15" style="color:#64748b; flex-shrink:0" />
+                <span>{{ att.fileName }}</span>
+              </span>
+              <span class="badge badge-blue" style="flex-shrink:0; font-size:10.5px">预览</span>
             </button>
           </div>
         </div>
@@ -247,5 +257,6 @@ function displayColValue(col) {
         </div>
       </div>
     </div>
-  </div>
+    </div>
+  </Teleport>
 </template>
