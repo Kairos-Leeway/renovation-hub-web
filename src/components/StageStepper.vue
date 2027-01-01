@@ -10,7 +10,21 @@ const props = defineProps({
 })
 const emit = defineEmits(['select', 'configure', 'apply-default'])
 
-const collapsed = ref(false)
+const COLLAPSE_KEY = computed(() => props.readonly ? 'reno_stage_collapsed_share' : 'reno_stage_collapsed_owner')
+const collapsed = ref((() => {
+  try {
+    return localStorage.getItem(props.readonly ? 'reno_stage_collapsed_share' : 'reno_stage_collapsed_owner') === '1'
+  } catch {
+    return false
+  }
+})())
+function toggleCollapsed() {
+  collapsed.value = !collapsed.value
+  hoverInfo.value = null
+  try {
+    localStorage.setItem(COLLAPSE_KEY.value, collapsed.value ? '1' : '0')
+  } catch {}
+}
 const inspectedKey = ref('')
 const hoverInfo = ref(null) // { stage, idx, state, x, y, placement }
 
@@ -115,7 +129,7 @@ const hasAnyDesc = computed(() => props.stages.some(s => s.desc && String(s.desc
           type="button"
           class="btn btn-sm"
           style="padding:3px 8px; font-size:11.5px"
-          @click="collapsed = !collapsed; hoverInfo = null"
+          @click="toggleCollapsed"
         >
           <component :is="collapsed ? ChevronDown : ChevronUp" :size="13" />
           {{ collapsed ? '展开' : '收起' }}
