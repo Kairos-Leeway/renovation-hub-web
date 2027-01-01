@@ -834,19 +834,19 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div style="height:100vh; overflow:hidden; background:var(--bg); display:flex; flex-direction:column">
-    <!-- 顶部只读栏（云雾磨砂浅色，与甲方顶栏统一视觉） -->
+  <div class="share-shell">
+    <!-- 顶部只读栏（随主题动态切换） -->
     <header class="share-header">
-      <div style="display:flex; align-items:center; gap:10px">
+      <div class="share-header-brand">
         <span class="share-badge-pill">
           <Lock :size="11" /> 只读分享
         </span>
-        <div>
+        <div class="share-header-titles">
           <span class="share-header-title">{{ data?.houseName || '装修清单' }}</span>
           <span v-if="data?.title" class="share-header-sub">{{ data.title }}</span>
         </div>
       </div>
-      <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap">
+      <div class="share-header-actions">
         <span v-if="!loading && !errorMsg && !isLocked && visitorName" class="badge share-visitor-pill">
           <User :size="11" /> {{ visitorName }}
         </span>
@@ -923,7 +923,7 @@ onUnmounted(() => {
       </form>
     </div>
 
-    <main v-else style="width:100%; max-width:100%; margin:0; padding:12px 18px 16px; flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden">
+    <main v-else class="share-main">
       <!-- 实时轮询检测到新改动时的即时通知条 -->
       <div v-if="liveChanges.length" class="live-diff-banner">
         <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0">
@@ -987,8 +987,8 @@ onUnmounted(() => {
       />
 
       <!-- 菜单标签 + 搜索 + 视图切换 -->
-      <div style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:10px">
-        <div class="chips">
+      <div class="share-toolbar">
+        <div class="chips share-tab-chips">
           <button
             v-for="g in groups"
             :key="g.code"
@@ -1016,17 +1016,19 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
-          <div class="search-box" style="min-width:200px; max-width:240px">
+        <div class="share-search-row">
+          <div class="search-box share-search-box">
             <Search :size="14" class="search-icon" />
             <input v-model="keyword" :placeholder="isDocsTab ? '搜索文件名 / 标签 / 项目...' : '搜索名称 / 型号 / 位置...'" style="padding:6px 10px 6px 32px; font-size:12.5px" />
           </div>
-          <button class="btn btn-sm" :class="{ 'btn-primary': viewMode === 'table' }" @click="setViewMode('table')">
-            <List :size="13" /> 表格
-          </button>
-          <button class="btn btn-sm" :class="{ 'btn-primary': viewMode === 'card' }" @click="setViewMode('card')">
-            <LayoutGrid :size="13" /> 卡片
-          </button>
+          <div class="share-view-btns">
+            <button class="btn btn-sm" :class="{ 'btn-primary': viewMode === 'table' }" @click="setViewMode('table')">
+              <List :size="13" /> 表格
+            </button>
+            <button class="btn btn-sm" :class="{ 'btn-primary': viewMode === 'card' }" @click="setViewMode('card')">
+              <LayoutGrid :size="13" /> 卡片
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1270,7 +1272,7 @@ onUnmounted(() => {
             <button type="button" class="btn btn-sm" @click="resetAckFilters">重置状态筛选</button>
           </div>
         </div>
-        <div v-else class="device-grid" style="grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:14px">
+        <div v-else class="device-grid share-card-grid">
         <div v-for="it in activeItems" :key="it.id" :data-item-id="it.id" class="device-card row-clickable" :class="{ 'card-pinned': it.isPinned, 'card-accept-pending': it.acceptState === 'PENDING', 'card-accept-approved': it.acceptState === 'APPROVED', 'card-recent': !it.isPinned && it.acceptState !== 'PENDING' && it.acceptState !== 'APPROVED' && isItemRecent(it), 'locate-highlight': highlightItemId === it.id }" style="padding:18px; gap:12px" @click="onRowClick($event, it)">
           <div class="device-card-head">
             <div style="min-width:0; flex:1">

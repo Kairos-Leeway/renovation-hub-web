@@ -68,6 +68,9 @@ function onStepClick(stage) {
 }
 
 function onStepEnter(e, stage, idx) {
+  if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(hover: none)').matches) {
+    return
+  }
   const el = e.currentTarget
   if (!el) return
   const nodeEl = el.querySelector('.stage-node') || el
@@ -200,7 +203,7 @@ const hasAnyDesc = computed(() => props.stages.some(s => s.desc && String(s.desc
             <span v-else-if="inspectedIdx < curIdx" class="badge badge-green" style="margin-left:6px; font-size:10px; padding:1px 6px">已完成</span>
             <span class="muted" style="margin-left:8px">{{ inspectedStage.desc || '暂无备注说明' }}</span>
           </div>
-          <span class="small muted" style="font-size:11px; flex-shrink:0; white-space:nowrap">
+          <span class="small muted stage-note-hint" style="font-size:11px; flex-shrink:0; white-space:nowrap">
             {{ readonly ? '悬停/点击查看完整备注' : '悬停看备注 · 点击切换阶段' }}
           </span>
         </div>

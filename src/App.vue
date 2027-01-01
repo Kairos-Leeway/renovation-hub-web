@@ -23,6 +23,7 @@ import StageModal from './components/StageModal.vue'
 import AuditLogModal from './components/AuditLogModal.vue'
 import SpendPill from './components/SpendPill.vue'
 import ThemePicker from './components/ThemePicker.vue'
+import { THEMES, getSavedTheme, applyTheme } from './themes.js'
 import InviteModal from './components/InviteModal.vue'
 import Lightbox from './components/Lightbox.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
@@ -57,6 +58,10 @@ const houseModalVisible = ref(false)
 const stageModalVisible = ref(false)
 const auditModalVisible = ref(false)
 const auditShareLink = ref(null)
+const activeThemeId = ref(getSavedTheme())
+function pickMobileTheme(id) {
+  activeThemeId.value = applyTheme(id)
+}
 function openAuditLog(shareLink = null) {
   auditShareLink.value = shareLink
   auditModalVisible.value = true
@@ -979,7 +984,10 @@ onUnmounted(() => {
         :class="{ active: activeTab === item.id }"
         @click="activeTab = item.id"
       >
-        <component :is="item.icon" :size="19" />
+        <span class="bottom-btn-icon">
+          <component :is="item.icon" :size="19" />
+          <span v-if="item.pendingCount > 0" class="mobile-bottom-badge num">{{ item.pendingCount }}</span>
+        </span>
         <span>{{ item.label }}</span>
       </button>
       <button
@@ -987,7 +995,10 @@ onUnmounted(() => {
         :class="{ active: mobileMenuOpen || navItems.slice(4).some(i => i.id === activeTab) }"
         @click="mobileMenuOpen = true"
       >
-        <Menu :size="19" />
+        <span class="bottom-btn-icon">
+          <Menu :size="19" />
+          <span v-if="navItems.slice(4).some(i => i.pendingCount > 0)" class="mobile-bottom-dot" />
+        </span>
         <span>更多</span>
       </button>
     </nav>
@@ -1058,7 +1069,9 @@ onUnmounted(() => {
                 style="justify-content:flex-start"
                 @click="activeTab = item.id; mobileMenuOpen = false"
               >
-                <component :is="item.icon" :size="15" /> {{ item.label }}
+                <component :is="item.icon" :size="15" />
+                <span style="flex:1; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">{{ item.label }}</span>
+                <span v-if="item.pendingCount > 0" class="dock-pending-badge num">{{ item.pendingCount }}</span>
               </button>
             </div>
           </div>
@@ -1070,8 +1083,27 @@ onUnmounted(() => {
               <button class="btn" style="justify-content:flex-start" @click="mobileMenuOpen = false; groupModalVisible = true"><Settings2 :size="15" /> 管理菜单</button>
               <button class="btn" style="justify-content:flex-start" @click="mobileMenuOpen = false; templateModalVisible = true"><LayoutTemplate :size="15" /> 视图模板</button>
               <button class="btn" style="justify-content:flex-start" @click="mobileMenuOpen = false; shareModalVisible = true"><Share2 :size="15" /> 分享链接</button>
+              <button class="btn" style="justify-content:flex-start" @click="mobileMenuOpen = false; openAuditLog()"><ScrollText :size="15" /> 操作日志</button>
               <button v-if="isAdmin" class="btn" style="justify-content:flex-start" @click="mobileMenuOpen = false; inviteModalVisible = true"><Ticket :size="15" /> 邀请码管理</button>
               <button class="btn" style="justify-content:flex-start" @click="mobileMenuOpen = false; pwdModalVisible = true"><KeyRound :size="15" /> 修改密码</button>
+            </div>
+          </div>
+          <div style="border-top:1px solid var(--border); padding-top:12px">
+            <div class="small muted" style="margin-bottom:6px">界面主题</div>
+            <div class="mobile-theme-grid">
+              <button
+                v-for="t in THEMES"
+                :key="t.id"
+                type="button"
+                class="btn btn-sm mobile-theme-btn"
+                :class="{ 'is-active': activeThemeId === t.id }"
+                @click="pickMobileTheme(t.id)"
+              >
+                <span class="theme-swatch-group">
+                  <span v-for="c in t.swatches" :key="c" class="theme-swatch-dot" :style="{ background: c }" />
+                </span>
+                <span>{{ t.name }}</span>
+              </button>
             </div>
           </div>
           <button class="btn btn-danger" style="width:100%" @click="mobileMenuOpen = false; logout()">
