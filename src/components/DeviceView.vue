@@ -98,7 +98,8 @@ const collabFilter = ref('ALL') // ALL | PENDING | PINNED | APPROVED
 const detailItemId = ref(null)
 const detailItem = computed(() => (detailItemId.value ? props.items.find(x => x.id === detailItemId.value) || null : null))
 function onItemClick(e, it) {
-  if (e.target.closest('button, a, input, select, textarea, .col-resize-handle')) return
+  if (quickEditId.value != null) return
+  if (e.target.closest('button, a, input, select, textarea, .col-resize-handle, .device-price, .quick-edit-cell')) return
   detailItemId.value = it.id
 }
 const pendingAcceptCount = computed(() => props.items.filter(i => String(i.acceptState || '').toUpperCase() === 'PENDING').length)
@@ -259,7 +260,7 @@ function commitQuickPrice(it) {
             <div class="device-name">{{ it.name }}</div>
             <div v-if="it.model" class="small muted">{{ it.model }}</div>
           </div>
-          <div class="device-price num" style="cursor:pointer" title="点击快速修改单价" @click="startQuickPrice(it)">
+          <div class="device-price num" style="cursor:pointer" title="点击快速修改单价" @click.stop="startQuickPrice(it)">
             <input
               v-if="quickEditId === it.id"
               v-model="quickEditVal"
@@ -425,7 +426,7 @@ function commitQuickPrice(it) {
                 <span v-else class="muted small">—</span>
               </td>
               <td v-if="isColVisible('quantity')" class="td-right num small" style="white-space:nowrap">{{ it.quantity ?? 1 }} {{ it.unit || '' }}</td>
-              <td v-if="isColVisible('unitPrice')" class="td-right num" style="cursor:pointer" @click="startQuickPrice(it)">
+              <td v-if="isColVisible('unitPrice')" class="td-right num quick-edit-cell" style="cursor:pointer" title="点击快速修改单价" @click.stop="startQuickPrice(it)">
                 <input
                   v-if="quickEditId === it.id"
                   v-model="quickEditVal"

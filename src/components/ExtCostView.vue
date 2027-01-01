@@ -80,7 +80,8 @@ const collabFilter = ref('ALL') // ALL | PENDING | PINNED | APPROVED
 const detailItemId = ref(null)
 const detailItem = computed(() => (detailItemId.value ? props.items.find(x => x.id === detailItemId.value) || null : null))
 function onRowClick(e, it) {
-  if (e.target.closest('button, a, input, select, textarea, .col-resize-handle')) return
+  if (quickEditId.value != null) return
+  if (e.target.closest('button, a, input, select, textarea, .col-resize-handle, .quick-edit-cell')) return
   detailItemId.value = it.id
 }
 const pendingAcceptCount = computed(() => props.items.filter(i => String(i.acceptState || '').toUpperCase() === 'PENDING').length)
@@ -295,7 +296,7 @@ function commitQuickEdit(it) {
                 <span v-else class="muted small">—</span>
               </td>
               <td v-if="isColVisible('quantity')" class="td-right num small" style="white-space:nowrap">{{ it.quantity ?? 1 }} {{ it.unit || '' }}</td>
-              <td v-if="isColVisible('unitPrice')" class="td-right num" style="cursor:pointer" title="点击直接修改预算单价" @click="startQuickEdit(it, 'unitPrice')">
+              <td v-if="isColVisible('unitPrice')" class="td-right num quick-edit-cell" style="cursor:pointer" title="点击直接修改预算单价" @click.stop="startQuickEdit(it, 'unitPrice')">
                 <input
                   v-if="quickEditId === it.id && quickEditField === 'unitPrice'"
                   v-model="quickEditVal"
@@ -310,7 +311,7 @@ function commitQuickEdit(it) {
                 />
                 <span v-else style="border-bottom:1px dashed #cbd5e1">{{ it.unitPrice != null ? fmtMoney(it.unitPrice) : '填价格' }}</span>
               </td>
-              <td v-if="isColVisible('paidAmount')" class="td-right num" style="cursor:pointer" title="点击直接填写最终实付" @click="startQuickEdit(it, 'paidAmount')">
+              <td v-if="isColVisible('paidAmount')" class="td-right num quick-edit-cell" style="cursor:pointer" title="点击直接填写最终实付" @click.stop="startQuickEdit(it, 'paidAmount')">
                 <input
                   v-if="quickEditId === it.id && quickEditField === 'paidAmount'"
                   v-model="quickEditVal"
