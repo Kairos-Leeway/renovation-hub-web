@@ -20,9 +20,22 @@ const activeCode = ref('')
 const AUTH_STORE_KEY = `reno_share_auth_${props.token}`
 const VISITOR_STORE_KEY = `reno_share_visitor_${props.token}`
 const GLOBAL_VISITOR_KEY = 'reno_share_visitor_global'
+const CLIENT_ID_KEY = `reno_share_cid_${props.token}`
 function readStore(key) {
   try { return localStorage.getItem(key) || '' } catch { return '' }
 }
+const shareClientId = (() => {
+  try {
+    let cid = sessionStorage.getItem(CLIENT_ID_KEY)
+    if (!cid) {
+      cid = 'c_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36)
+      sessionStorage.setItem(CLIENT_ID_KEY, cid)
+    }
+    return cid
+  } catch {
+    return 'c_' + Math.random().toString(36).slice(2, 10)
+  }
+})()
 const shareAuthToken = ref(readStore(AUTH_STORE_KEY))
 const visitorName = ref(readStore(VISITOR_STORE_KEY) || readStore(GLOBAL_VISITOR_KEY))
 const gateCode = ref('')
@@ -569,7 +582,7 @@ async function silentReloadShare(triggerDiff = true) {
   refreshing.value = true
   try {
     const prev = data.value
-    const res = await api.getPublicShare(props.token, activeCode.value, shareAuthToken.value, visitorName.value)
+    const res = await api.getPublicShare(props.token, activeCode.value, shareAuthToken.value, visitorName.value, shareClientId)
     if (res?.locked) {
       data.value = res
       clearInterval(pollTimer)
@@ -610,7 +623,7 @@ async function silentReloadShare(triggerDiff = true) {
 async function checkShareVersion() {
   if (document.hidden || !data.value || isLocked.value || refreshing.value) return
   try {
-    const res = await api.getPublicShareVersion(props.token, activeCode.value, shareAuthToken.value, visitorName.value)
+    const res = await api.getPublicShareVersion(props.token, activeCode.value, shareAuthToken.value, visitorName.value, shareClientId)
     lastCheckedAt.value = new Date()
     pollError.value = false
     if (res?.version && res.version !== lastVersion) {
@@ -798,7 +811,7 @@ async function loadInitialShare() {
   loading.value = true
   errorMsg.value = ''
   try {
-    const res = await api.getPublicShare(props.token, activeCode.value, shareAuthToken.value, visitorName.value)
+    const res = await api.getPublicShare(props.token, activeCode.value, shareAuthToken.value, visitorName.value, shareClientId)
     data.value = res
     if (res?.locked) {
       clearInterval(pollTimer)
