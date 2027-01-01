@@ -247,35 +247,38 @@ function commitQuickPrice(it) {
               <span class="badge badge-blue">{{ it.location }}</span>
               <span class="badge badge-slate">{{ it.category }}</span>
               <span :class="statusBadgeClass(it.status)">{{ it.status }}</span>
-              <button
-                type="button"
-                class="pin-btn"
-                :class="{ 'is-pinned': it.isPinned }"
-                style="margin-left:auto"
-                @click.stop="$emit('pin', it, !it.isPinned)"
-              >
-                <Pin :size="11" /> {{ it.isPinned ? '取消置顶' : '置顶' }}
-              </button>
             </div>
             <div class="device-name">{{ it.name }}</div>
             <div v-if="it.model" class="small muted">{{ it.model }}</div>
           </div>
-          <div class="device-price num" style="cursor:pointer" title="点击快速修改单价" @click.stop="startQuickPrice(it)">
-            <input
-              v-if="quickEditId === it.id"
-              v-model="quickEditVal"
-              type="number"
-              step="0.01"
-              autofocus
-              style="width:92px; text-align:right; padding:3px 6px; border:1px solid var(--primary); border-radius:6px; font-size:15px"
-              @keyup.enter="commitQuickPrice(it)"
-              @keyup.esc="quickEditId = null"
-              @blur="commitQuickPrice(it)"
-              @click.stop
-            />
-            <span v-else style="border-bottom:1px dashed #cbd5e1">
-              {{ it.unitPrice != null || it.paidAmount != null ? '¥' + fmtMoney(it.effectiveTotal) : '填价格' }}
-            </span>
+          <div class="device-card-head-right">
+            <div class="device-price num" style="cursor:pointer" title="点击快速修改单价" @click.stop="startQuickPrice(it)">
+              <input
+                v-if="quickEditId === it.id"
+                v-model="quickEditVal"
+                type="number"
+                step="0.01"
+                autofocus
+                style="width:92px; text-align:right; padding:3px 6px; border:1px solid var(--primary); border-radius:6px; font-size:15px"
+                @keyup.enter="commitQuickPrice(it)"
+                @keyup.esc="quickEditId = null"
+                @blur="commitQuickPrice(it)"
+                @click.stop
+              />
+              <span v-else style="border-bottom:1px dashed #cbd5e1">
+                {{ it.unitPrice != null || it.paidAmount != null ? '¥' + fmtMoney(it.effectiveTotal) : '填价格' }}
+              </span>
+            </div>
+            <button
+              type="button"
+              class="pin-icon-btn"
+              :class="{ 'is-pinned': it.isPinned }"
+              :title="it.isPinned ? '取消置顶' : '置顶'"
+              :aria-label="it.isPinned ? '取消置顶' : '置顶'"
+              @click.stop="$emit('pin', it, !it.isPinned)"
+            >
+              <Pin :size="13" />
+            </button>
           </div>
         </div>
 

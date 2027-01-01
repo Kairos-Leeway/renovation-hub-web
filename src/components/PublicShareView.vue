@@ -1280,16 +1280,6 @@ onUnmounted(() => {
                 <span v-if="canSee('location') && it.location" class="badge badge-blue">{{ it.location }}</span>
                 <span v-if="canSee('category') && it.category" class="badge badge-slate">{{ it.category }}</span>
                 <span v-if="showCardStatus && it.status" :class="statusBadgeClass(it.status)">{{ it.status }}</span>
-                <button
-                  type="button"
-                  class="pin-btn"
-                  :class="{ 'is-pinned': it.isPinned }"
-                  style="margin-left:auto"
-                  :title="it.isPinned ? '取消置顶' : '手动置顶此项'"
-                  @click.stop="togglePinItem(it, !it.isPinned)"
-                >
-                  <Pin :size="11" /> {{ it.isPinned ? '取消置顶' : '置顶' }}
-                </button>
               </div>
               <div class="device-name" style="font-size:16px; line-height:1.4">{{ it.name }}</div>
               <div v-if="it.updatedAt" class="meta-updated" :class="{ 'is-recent': isItemRecent(it) }" :title="'最近修改：' + formatDateTime(it.updatedAt)">
@@ -1300,8 +1290,20 @@ onUnmounted(() => {
                 <span v-if="it.quantity != null" class="small bold" style="color:var(--primary)">数量：{{ it.quantity }} {{ it.unit || '' }}</span>
               </div>
             </div>
-            <div v-if="canSee('effectiveTotal')" class="device-price num" style="font-size:19px">
-              {{ it.effectiveTotal != null ? '¥' + fmtMoney(it.effectiveTotal) : '—' }}
+            <div class="device-card-head-right">
+              <div v-if="canSee('effectiveTotal')" class="device-price num" style="font-size:19px">
+                {{ it.effectiveTotal != null ? '¥' + fmtMoney(it.effectiveTotal) : '—' }}
+              </div>
+              <button
+                type="button"
+                class="pin-icon-btn"
+                :class="{ 'is-pinned': it.isPinned }"
+                :title="it.isPinned ? '取消置顶' : '置顶'"
+                :aria-label="it.isPinned ? '取消置顶' : '置顶'"
+                @click.stop="togglePinItem(it, !it.isPinned)"
+              >
+                <Pin :size="13" />
+              </button>
             </div>
           </div>
 
