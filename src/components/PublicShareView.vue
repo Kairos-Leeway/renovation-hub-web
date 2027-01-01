@@ -324,8 +324,8 @@ onMounted(async () => {
         </div>
       </div>
 
-      <!-- 卡片视图（内部滚动） -->
-      <div v-if="viewMode === 'card'" class="scroll-region" style="padding-bottom:8px">
+      <!-- 卡片视图（内部滚动，留足上下左右空间避免 3D hover 阴影被裁切） -->
+      <div v-if="viewMode === 'card'" class="scroll-region" style="padding:18px 16px 28px; margin:0 -16px">
         <div class="device-grid" style="grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:14px">
         <div v-for="it in activeItems" :key="it.id" class="device-card row-clickable" :class="{ 'card-recent': isItemRecent(it) }" style="padding:18px; gap:12px" @click="onRowClick($event, it)">
           <div class="device-card-head">

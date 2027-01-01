@@ -211,7 +211,15 @@ export function formatExtraValue(col, rawVal, item = null, extraValues = null) {
     const str = Number.isNaN(num) ? String(rawVal) : num.toLocaleString('zh-CN', { maximumFractionDigits: 4 })
     return col.unit ? `${str} ${col.unit}` : str
   }
-  return col.unit && col.type === 'text' ? `${rawVal} ${col.unit}` : String(rawVal)
+  if (col.unit && col.type === 'text') {
+    const s = String(rawVal).trim()
+    const u = String(col.unit).trim()
+    if (s.toLowerCase().endsWith(u.toLowerCase()) || new RegExp(`\\b${u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(s)) {
+      return s
+    }
+    return `${s} ${u}`
+  }
+  return String(rawVal)
 }
 
 export function getListColumns(template) {

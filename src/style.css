@@ -1661,9 +1661,11 @@ th {
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
 }
 .device-card:hover {
-  transform: translate3d(0, -3px, 0);
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
-  border-color: rgba(56, 189, 248, 0.32);
+  position: relative;
+  z-index: 15;
+  transform: perspective(1200px) translate3d(0, -5px, 16px) scale(1.01);
+  box-shadow: 0 18px 36px -8px rgba(15, 23, 42, 0.18), 0 6px 14px -4px rgba(15, 23, 42, 0.08);
+  border-color: #94a3b8;
 }
 
 /* 4. 弹窗与下拉浮层弹性弹出 */
@@ -2055,22 +2057,29 @@ tr.row-recent:hover {
   background: linear-gradient(90deg, rgba(255, 241, 242, 0.52) 0%, rgba(245, 243, 255, 0.28) 52%, rgba(248, 250, 252, 0.85) 100%) !important;
 }
 .device-card.card-recent {
+  position: relative;
+  z-index: 1;
   border: 1.5px solid transparent;
   background:
-    linear-gradient(180deg, rgba(255, 247, 248, 0.65) 0%, #ffffff 52px) padding-box,
-    linear-gradient(145deg, rgba(232, 108, 128, 0.52) 0%, rgba(192, 132, 252, 0.4) 52%, rgba(129, 140, 248, 0.42) 100%) border-box;
+    linear-gradient(180deg, rgba(255, 247, 248, 0.72) 0%, #ffffff 54px) padding-box,
+    linear-gradient(145deg, rgba(225, 29, 72, 0.56) 0%, rgba(147, 51, 234, 0.44) 52%, rgba(79, 70, 229, 0.48) 100%) border-box;
   animation:
     cardRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards,
     cardBreathe 3s ease-in-out 0.32s infinite;
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, background 0.2s ease;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1), background 0.22s ease;
+  will-change: transform, box-shadow;
 }
 .device-card.card-recent:hover {
-  transform: translate3d(0, -4px, 0);
+  z-index: 25;
+  transform: perspective(1200px) translate3d(0, -7px, 24px) scale(1.018);
   border-color: transparent;
   background:
-    linear-gradient(180deg, rgba(255, 228, 230, 0.55) 0%, rgba(243, 232, 255, 0.25) 36px, #ffffff 82px) padding-box,
-    linear-gradient(145deg, rgba(225, 29, 72, 0.92) 0%, rgba(147, 51, 234, 0.85) 52%, rgba(79, 70, 229, 0.88) 100%) border-box;
-  box-shadow: 0 16px 34px rgba(15, 23, 42, 0.14), 0 6px 20px -4px rgba(147, 51, 234, 0.26);
+    linear-gradient(180deg, rgba(255, 228, 230, 0.62) 0%, rgba(243, 232, 255, 0.28) 38px, #ffffff 88px) padding-box,
+    linear-gradient(145deg, #be123c 0%, #7e22ce 50%, #3730a3 100%) border-box;
+  box-shadow:
+    0 24px 46px -10px rgba(15, 23, 42, 0.26),
+    0 10px 24px -6px rgba(126, 34, 206, 0.28),
+    0 0 0 1px rgba(126, 34, 206, 0.14);
   animation-play-state: paused;
 }
 @media (prefers-reduced-motion: reduce) {
