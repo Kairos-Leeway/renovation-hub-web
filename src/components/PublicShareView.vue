@@ -395,29 +395,10 @@ async function ackItem(it, statusKey, checkedArg = undefined, silent = false) {
 }
 
 const acceptModalItem = ref(null)
-const shareViewers = ref({ totalOnline: 0, uniqueOnlineIps: 0, online: [] })
-const viewersPopoverOpen = ref(false)
-let viewersHideTimer = null
 const auditOpen = ref(false)
 const auditLogs = ref([])
 const auditLoading = ref(false)
 
-async function fetchPublicViewers() {
-  if (!data.value || isLocked.value) return
-  try {
-    const res = await api.getPublicShareViewers(props.token, shareAuthToken.value)
-    if (res) shareViewers.value = res
-  } catch {}
-}
-function openViewersPopover() {
-  clearTimeout(viewersHideTimer)
-  viewersPopoverOpen.value = true
-  fetchPublicViewers()
-}
-function scheduleHideViewersPopover() {
-  clearTimeout(viewersHideTimer)
-  viewersHideTimer = setTimeout(() => { viewersPopoverOpen.value = false }, 200)
-}
 async function openShareAudit() {
   auditOpen.value = true
   auditLoading.value = true
@@ -466,17 +447,6 @@ function onAcceptSubmitted(itemId, res, formObj, nextFiles) {
   data.value = { ...data.value, items: nextItems }
   if (detailItem.value?.id === itemId) detailItem.value = nextItems.find(x => x.id === itemId) || detailItem.value
   api.getPublicShareVersion(props.token, activeCode.value, shareAuthToken.value, visitorName.value).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
-}
-function formatViewerAgo(val) {
-  if (!val) return ''
-  const ms = Date.parse(String(val).replace(' ', 'T'))
-  if (!Number.isFinite(ms)) return ''
-  const sec = Math.max(0, Math.floor((Date.now() - ms) / 1000))
-  if (sec < 5) return '刚刚'
-  if (sec < 60) return `${sec}秒前`
-  const min = Math.floor(sec / 60)
-  if (min < 60) return `${min}分钟前`
-  return `${Math.floor(min / 60)}小时前`
 }
 
 async function requestAcceptItem(it) {
@@ -629,7 +599,6 @@ async function checkShareVersion() {
     if (res?.version && res.version !== lastVersion) {
       await silentReloadShare(true)
     }
-    fetchPublicViewers()
   } catch (e) {
     if (String(e?.message || '').includes('授权码')) {
       saveShareAuth('', visitorName.value)
@@ -839,7 +808,6 @@ async function loadInitialShare() {
       else if (res.allowDocs) activeCode.value = DOCS_TAB_CODE
     }
     clearInterval(pollTimer)
-    fetchPublicViewers()
     pollTimer = setInterval(checkShareVersion, POLL_INTERVAL_MS)
   } catch (e) {
     errorMsg.value = e.message || '分享链接已失效'
@@ -894,61 +862,6 @@ onUnmounted(() => {
           >
             <ScrollText :size="15" />
           </button>
-          <div
-            style="position:relative"
-            @mouseenter="openViewersPopover"
-            @mouseleave="scheduleHideViewersPopover"
-          >
-            <button
-              type="button"
-              class="dock-icon-btn dock-share-btn"
-              :class="{ 'has-viewers': shareViewers.totalOnline > 0 }"
-              style="color:#7dd3fc"
-              :title="`当前 ${shareViewers.totalOnline || 0} 个终端在线查看`"
-              @click="viewersPopoverOpen = !viewersPopoverOpen; if (viewersPopoverOpen) fetchPublicViewers()"
-            >
-              <Eye :size="15" />
-              <span v-if="shareViewers.totalOnline > 0" class="dock-viewer-badge num">{{ shareViewers.totalOnline }}</span>
-            </button>
-            <div
-              v-if="viewersPopoverOpen"
-              class="dock-popover"
-              style="right:0; width:290px; padding:12px"
-              @mouseenter="openViewersPopover"
-              @mouseleave="scheduleHideViewersPopover"
-            >
-              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px">
-                <span style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; color:#fff">
-                  <Eye :size="14" style="color:#4ade80" />
-                  <span>实时查看人员</span>
-                </span>
-                <span class="small num" :style="{ color: shareViewers.totalOnline > 0 ? '#4ade80' : '#94a3b8', fontWeight: 600 }">
-                  {{ shareViewers.totalOnline || 0 }} 人在线
-                </span>
-              </div>
-              <div v-if="!(shareViewers.online || []).length" class="small" style="color:#94a3b8; padding:8px 4px; text-align:center">
-                当前暂无其他在线查看者
-              </div>
-              <div v-else style="display:flex; flex-direction:column; gap:6px; max-height:200px; overflow-y:auto">
-                <div v-for="v in shareViewers.online" :key="v.id" class="viewer-pop-row">
-                  <span class="viewer-dot" />
-                  <div style="flex:1; min-width:0">
-                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
-                      <strong style="color:#f8fafc; font-size:12px">{{ v.visitorName || '未命名访客' }}</strong>
-                      <span style="color:#94a3b8; font-size:11px">{{ v.device }}</span>
-                    </div>
-                    <div style="color:#cbd5e1; font-size:11px; margin-top:2px; display:flex; justify-content:space-between; gap:6px">
-                      <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap">
-                        <template v-if="v.activeTabName">正在看「{{ v.activeTabName }}」</template>
-                        <template v-else>在线浏览中</template>
-                      </span>
-                      <span class="num" style="color:#4ade80; flex-shrink:0">{{ formatViewerAgo(v.lastSeenAt) }}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
           <button
             type="button"
             class="dock-icon-btn"

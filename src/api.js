@@ -102,7 +102,6 @@ export const api = {
   ackPublicShareItem: (token, data, auth = '') => request(`/share/public/${encodeURIComponent(token)}/ack`, { method: 'POST', body: JSON.stringify(data), ...(auth ? { headers: { 'X-Share-Auth': auth } } : {}) }),
   unackPublicShareItem: (token, itemId, auth = '', visitor = '') => request(withQuery(`/share/public/${encodeURIComponent(token)}/ack/${itemId}`, { visitor }), { method: 'DELETE', ...(auth ? { headers: { 'X-Share-Auth': auth } } : {}) }),
   pinPublicShareItem: (token, data, auth = '') => request(`/share/public/${encodeURIComponent(token)}/pin`, { method: 'POST', body: JSON.stringify(data), ...(auth ? { headers: { 'X-Share-Auth': auth } } : {}) }),
-  getPublicShareViewers: (token, auth = '') => request(`/share/public/${encodeURIComponent(token)}/viewers`, auth ? { headers: { 'X-Share-Auth': auth } } : {}),
   getPublicShareAuditLogs: (token, limit = 60, auth = '') => request(withQuery(`/share/public/${encodeURIComponent(token)}/audit-logs`, { limit }), auth ? { headers: { 'X-Share-Auth': auth } } : {}),
   uploadPublicAcceptFiles: (token, itemId, files, caption = '', visitorName = '', auth = '') => {
     const fd = new FormData()
