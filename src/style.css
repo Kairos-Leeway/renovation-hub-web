@@ -2017,62 +2017,57 @@ tbody > tr:not(.locate-highlight):hover > td {
   border-color: #cbd5e1;
 }
 
-/* 最近 7 天有修改：现代柔和渐变 + 厚顶边条 + 醒目呼吸灯（仅分享页） */
+/* 最近 N 天有修改：克制现代风 + 柔和呼吸 + 统一 hover（仅分享页） */
 @keyframes recentPulse {
   0%, 100% {
-    transform: scale(0.92);
-    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.65);
+    opacity: 0.72;
+    box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.38);
   }
   50% {
-    transform: scale(1.08);
-    box-shadow: 0 0 0 6px rgba(244, 63, 94, 0);
+    opacity: 1;
+    box-shadow: 0 0 0 4px rgba(225, 29, 72, 0);
   }
 }
 @keyframes cardBreathe {
   0%, 100% {
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05), 0 0 0 0 rgba(244, 63, 94, 0);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
   }
   50% {
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08), 0 0 0 1.5px rgba(244, 63, 94, 0.22);
+    box-shadow: 0 6px 18px rgba(225, 29, 72, 0.09), 0 2px 8px rgba(15, 23, 42, 0.04);
   }
-}
-@keyframes cardBgShift {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
 }
 @keyframes rowBreathe {
   0%, 100% {
-    box-shadow: inset 3px 0 0 rgba(244, 63, 94, 0.72);
+    box-shadow: inset 2.5px 0 0 rgba(225, 29, 72, 0.42);
   }
   50% {
-    box-shadow: inset 3px 0 0 #f43f5e, inset 10px 0 14px -10px rgba(244, 63, 94, 0.35);
+    box-shadow: inset 2.5px 0 0 rgba(225, 29, 72, 0.78);
   }
 }
 tr.row-recent {
-  background: linear-gradient(90deg, rgba(255, 241, 242, 0.42) 0%, rgba(255, 255, 255, 0) 40%) !important;
+  background: rgba(255, 241, 242, 0.28) !important;
 }
 tr.row-recent > td:first-child {
-  box-shadow: inset 3px 0 0 #f43f5e;
-  animation: rowBreathe 2.4s ease-in-out infinite;
+  box-shadow: inset 2.5px 0 0 rgba(225, 29, 72, 0.55);
+  animation: rowBreathe 3s ease-in-out infinite;
 }
 tr.row-recent:hover {
-  background: linear-gradient(90deg, rgba(255, 241, 242, 0.65) 0%, rgba(248, 250, 252, 0.9) 55%) !important;
+  background: rgba(255, 241, 242, 0.48) !important;
 }
 .device-card.card-recent {
-  border: 1px solid rgba(15, 23, 42, 0.09);
-  border-top: 3px solid transparent;
-  background:
-    linear-gradient(180deg, rgba(255, 241, 242, 0.38) 0%, #ffffff 72px) padding-box,
-    linear-gradient(90deg, #6366f1 0%, #ec4899 52%, #f43f5e 100%) border-box;
-  background-size: 100% 100%, 200% 100%;
+  border: 1px solid #e2e8f0;
+  border-top: 2.5px solid rgba(225, 29, 72, 0.62);
+  background: linear-gradient(180deg, rgba(255, 241, 242, 0.24) 0%, #ffffff 56px);
   animation:
     cardRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards,
-    cardBreathe 2.6s ease-in-out 0.32s infinite,
-    cardBgShift 6s ease-in-out infinite;
+    cardBreathe 3.2s ease-in-out 0.32s infinite;
 }
 .device-card.card-recent:hover {
+  transform: translate3d(0, -2px, 0);
+  border-color: #cbd5e1;
+  border-top-color: rgba(225, 29, 72, 0.78);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08), 0 2px 8px rgba(225, 29, 72, 0.08);
   animation-play-state: paused;
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.1), 0 0 0 1.5px rgba(244, 63, 94, 0.28);
 }
 @media (prefers-reduced-motion: reduce) {
   .device-card.card-recent,
@@ -2084,36 +2079,36 @@ tr.row-recent:hover {
 .recent-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 9px;
+  gap: 5px;
+  padding: 2px 8px;
   border-radius: 999px;
   font-size: 10.5px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.4;
-  color: #0f172a;
-  background: linear-gradient(135deg, #fff1f2 0%, #f5f3ff 100%);
-  border: 1px solid rgba(244, 63, 94, 0.28);
+  color: #334155;
+  background: #fff5f6;
+  border: 1px solid rgba(225, 29, 72, 0.2);
   white-space: nowrap;
 }
 .recent-dot {
-  width: 8px;
-  height: 8px;
+  width: 6.5px;
+  height: 6.5px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #f43f5e 0%, #fb7185 100%);
+  background: #e11d48;
   flex-shrink: 0;
-  animation: recentPulse 1.8s ease-in-out infinite;
+  animation: recentPulse 2.4s ease-in-out infinite;
 }
 .recent-summary-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 10px;
+  gap: 5px;
+  padding: 2px 9px;
   border-radius: 999px;
   font-size: 11.5px;
   font-weight: 600;
-  color: #1e293b;
-  background: linear-gradient(135deg, #fff1f2 0%, #f5f3ff 100%);
-  border: 1px solid rgba(244, 63, 94, 0.24);
+  color: #334155;
+  background: #fff5f6;
+  border: 1px solid rgba(225, 29, 72, 0.18);
   white-space: nowrap;
 }
 .meta-updated {
@@ -2127,7 +2122,7 @@ tr.row-recent:hover {
 }
 .meta-updated.is-recent {
   color: #334155;
-  font-weight: 600;
+  font-weight: 500;
 }
 .detail-recent-banner {
   display: flex;
@@ -2137,9 +2132,9 @@ tr.row-recent:hover {
   gap: 8px;
   padding: 9px 12px;
   border-radius: 10px;
-  background: linear-gradient(120deg, #fff1f2 0%, #f5f3ff 55%, #eef2ff 100%);
-  border: 1px solid rgba(244, 63, 94, 0.22);
-  color: #0f172a;
+  background: #fff5f6;
+  border: 1px solid rgba(225, 29, 72, 0.18);
+  color: #1e293b;
   font-size: 12.5px;
   font-weight: 600;
 }
@@ -2150,39 +2145,37 @@ tr.row-recent:hover {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 10px 14px;
+  padding: 9px 14px;
   margin-bottom: 10px;
-  border-radius: 12px;
-  background: linear-gradient(120deg, rgba(255, 241, 242, 0.96) 0%, rgba(245, 243, 255, 0.96) 55%, rgba(238, 242, 255, 0.96) 100%);
-  border: 1px solid rgba(244, 63, 94, 0.22);
-  border-left: 3px solid #f43f5e;
-  color: #0f172a;
+  border-radius: 10px;
+  background: #fff5f6;
+  border: 1px solid rgba(225, 29, 72, 0.18);
+  border-left: 2.5px solid rgba(225, 29, 72, 0.65);
+  color: #1e293b;
   font-size: 13px;
-  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
-  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
 }
 .share-update-chip {
-  border: 1px solid rgba(15, 23, 42, 0.14);
-  background: rgba(255, 255, 255, 0.92);
-  color: #1e293b;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: #fff;
+  color: #334155;
   border-radius: 999px;
   padding: 2px 10px;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+  transition: background 0.14s ease, border-color 0.14s ease;
 }
 .share-update-chip:hover {
-  background: #fff;
-  border-color: rgba(244, 63, 94, 0.45);
-  transform: translateY(-1px);
+  background: #f8fafc;
+  border-color: rgba(225, 29, 72, 0.35);
 }
 .tab-update-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
+  min-width: 17px;
+  height: 17px;
   padding: 0 5px;
   margin-left: 5px;
   border-radius: 999px;
@@ -2190,13 +2183,11 @@ tr.row-recent:hover {
   font-weight: 700;
   line-height: 1;
   color: #fff;
-  background: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%);
-  box-shadow: 0 2px 6px rgba(244, 63, 94, 0.38);
+  background: #e11d48;
 }
 .chip.active .tab-update-badge {
-  background: linear-gradient(135deg, #fb7185 0%, #f43f5e 100%);
+  background: #e11d48;
   color: #fff;
-  box-shadow: none;
 }
 .detail-modal-box {
   max-width: 660px;
