@@ -164,7 +164,7 @@ function displayColValue(col) {
         <div style="min-width:0; flex:1">
           <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center">
             <span v-if="item.isPinned" class="pin-badge">
-              <Pin :size="10" /> 已置顶<template v-if="item.pinnedBy"> · {{ item.pinnedBy }}</template>
+              <Pin :size="10" /> 已置顶
             </span>
             <span v-if="isPendingRecent" class="recent-badge"><span class="recent-dot" /> 近{{ recentDays }}天更新 · {{ formatRelativeTime(item.updatedAt) }}</span>
             <span v-if="canSee('category') && item.category" class="badge badge-slate">{{ item.category }}</span>

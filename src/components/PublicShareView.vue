@@ -1276,7 +1276,7 @@ onUnmounted(() => {
           <div class="device-card-head">
             <div style="min-width:0; flex:1">
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px">
-                <span v-if="it.isPinned" class="pin-badge"><Pin :size="10" /> 已置顶<template v-if="it.pinnedBy"> · {{ it.pinnedBy }}</template></span>
+                <span v-if="it.isPinned" class="pin-badge"><Pin :size="10" /> 已置顶</span>
                 <span v-if="isItemRecent(it)" class="recent-badge"><span class="recent-dot" /> {{ `近${recentDays}天更新` }}</span>
                 <span v-if="canSee('location') && it.location" class="badge badge-blue">{{ it.location }}</span>
                 <span v-if="canSee('category') && it.category" class="badge badge-slate">{{ it.category }}</span>

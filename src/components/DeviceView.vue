@@ -243,7 +243,7 @@ function commitQuickPrice(it) {
         <div class="device-card-head">
           <div style="min-width:0; flex:1">
             <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap">
-              <span v-if="it.isPinned" class="pin-badge"><Pin :size="10" /> 已置顶<template v-if="it.pinnedBy"> · {{ it.pinnedBy }}</template></span>
+              <span v-if="it.isPinned" class="pin-badge"><Pin :size="10" /> 已置顶</span>
               <span class="badge badge-blue">{{ it.location }}</span>
               <span class="badge badge-slate">{{ it.category }}</span>
               <span :class="statusBadgeClass(it.status)">{{ it.status }}</span>

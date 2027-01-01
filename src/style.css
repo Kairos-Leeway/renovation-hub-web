@@ -1695,7 +1695,6 @@ th {
 
 /* 3. 内容卡片柔和入场 + 悬停微浮（纯整数 translateY，杜绝 perspective/scale 导致字体模糊） */
 .device-card {
-  animation: cardRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
 }
 .device-card:hover {
@@ -2100,9 +2099,7 @@ tr.row-recent:hover {
   z-index: 1;
   border: 1.5px solid rgba(232, 108, 128, 0.5);
   background: linear-gradient(180deg, rgba(255, 241, 242, 0.55) 0%, #ffffff 58px);
-  animation:
-    cardRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards,
-    cardBreathe 3s ease-in-out 0.32s infinite;
+  animation: cardBreathe 3s ease-in-out infinite;
   transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, background 0.2s ease;
 }
 .device-card.card-recent:hover {
