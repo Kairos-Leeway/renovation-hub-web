@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { X, Plus, Trash2, ArrowUp, ArrowDown, Copy, RotateCcw, CheckCircle2, Milestone, GripVertical } from 'lucide-vue-next'
 import { api } from '../api.js'
 import { askConfirm } from '../confirm.js'
@@ -18,6 +18,9 @@ const newDesc = ref('')
 const saving = ref(false)
 const listWrapRef = ref(null)
 const modalBodyRef = ref(null)
+const newNameInputRef = ref(null)
+const justAddedKey = ref('')
+let flashTimer = null
 
 // 拖拽排序状态（基于 Pointer Events，同时兼容 PC 鼠标与手机触控）
 const dragIdx = ref(-1)
@@ -101,7 +104,10 @@ function onWindowPointerCancel() {
   finishDrag(false)
 }
 
-onBeforeUnmount(() => finishDrag(false))
+onBeforeUnmount(() => {
+  finishDrag(false)
+  if (flashTimer) clearTimeout(flashTimer)
+})
 
 watch(
   () => props.visible,
@@ -124,10 +130,11 @@ function makeKey() {
   return 'stage_' + Math.random().toString(36).slice(2, 8)
 }
 
-function addStage() {
+async function addStage() {
   const name = newName.value.trim()
   if (!name) {
     emit('notify', '请输入阶段名称', 'error')
+    newNameInputRef.value?.focus()
     return
   }
   const key = makeKey()
@@ -135,6 +142,14 @@ function addStage() {
   if (!currentStage.value) currentStage.value = key
   newName.value = ''
   newDesc.value = ''
+  justAddedKey.value = key
+  if (flashTimer) clearTimeout(flashTimer)
+  flashTimer = setTimeout(() => { justAddedKey.value = '' }, 1300)
+  await nextTick()
+  if (modalBodyRef.value) {
+    modalBodyRef.value.scrollTo({ top: modalBodyRef.value.scrollHeight, behavior: 'smooth' })
+  }
+  newNameInputRef.value?.focus()
 }
 
 function moveStage(idx, delta) {
@@ -205,7 +220,7 @@ async function save() {
 <template>
   <Teleport to="body">
     <div v-if="visible" class="modal-mask" @click.self="$emit('close')">
-      <div class="modal-box" style="max-width: 760px">
+      <div class="modal-box stage-modal-box">
         <div class="modal-head">
           <h3 style="display:flex; align-items:center; gap:6px">
             <Milestone :size="18" /> 装修阶段配置 · {{ house?.name || '' }}
@@ -213,23 +228,25 @@ async function save() {
           <button class="btn btn-sm btn-icon" @click="$emit('close')"><X :size="16" /></button>
         </div>
 
-        <div ref="modalBodyRef" class="modal-body" style="max-height: 70vh; overflow-y: auto">
-          <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px">
-            <p class="small muted" style="margin:0">
-              可自由增删阶段、<strong>拖拽左侧手柄</strong>调整顺序，并点击圆点标记<strong>当前所处阶段</strong>。保存后会在总览页、顶栏与只读分享页同步展示。
-            </p>
-            <div style="display:flex; gap:6px; flex-wrap:wrap">
-              <button type="button" class="btn btn-sm btn-primary" @click="applyDefaultTemplate">
-                <RotateCcw :size="13" /> 套用默认 10 阶段模板
-              </button>
-              <button type="button" class="btn btn-sm" @click="copyTemplateText">
-                <Copy :size="13" /> 复制模板文本
-              </button>
-            </div>
+        <!-- 固定顶部工具栏 -->
+        <div class="stage-modal-toolbar">
+          <p class="small muted" style="margin:0; flex:1; min-width:220px">
+            拖拽左侧手柄调整顺序，点击圆点标记<strong>当前阶段</strong>；保存后同步至总览页、顶栏与只读分享页。
+          </p>
+          <div style="display:flex; gap:6px; flex-wrap:wrap">
+            <button type="button" class="btn btn-sm btn-primary" @click="applyDefaultTemplate">
+              <RotateCcw :size="13" /> 套用默认 10 阶段模板
+            </button>
+            <button type="button" class="btn btn-sm" @click="copyTemplateText">
+              <Copy :size="13" /> 复制模板文本
+            </button>
           </div>
+        </div>
 
+        <!-- 独立滚动阶段列表 -->
+        <div ref="modalBodyRef" class="modal-body stage-modal-scroll">
           <!-- 默认模板参考速览（当列表为空时直观展示，可直接一键复制） -->
-          <div v-if="!stages.length" class="card card-pad" style="margin-bottom:12px; background:var(--surface-alt); border-style:dashed">
+          <div v-if="!stages.length" class="card card-pad" style="background:var(--surface-alt); border-style:dashed">
             <div class="small bold" style="margin-bottom:6px; color:var(--primary)">标准家庭装修阶段参考顺序（点上方「套用默认 10 阶段模板」一键填入）：</div>
             <div style="display:flex; flex-wrap:wrap; gap:6px">
               <span v-for="(s, idx) in DEFAULT_STAGES" :key="s.key" class="badge badge-slate">
@@ -239,7 +256,7 @@ async function save() {
           </div>
 
           <!-- 阶段列表（支持拖拽排序） -->
-          <div v-else ref="listWrapRef" class="stage-drag-list" :class="{ 'is-sorting': dragIdx >= 0 }">
+          <div v-else ref="listWrapRef" class="stage-drag-list" style="margin-bottom:0" :class="{ 'is-sorting': dragIdx >= 0 }">
             <div
               v-for="(s, idx) in stages"
               :key="s.key"
@@ -247,6 +264,7 @@ async function save() {
               :class="{
                 'is-current': currentIdx === idx,
                 'is-dragging': dragIdx === idx,
+                'is-just-added': justAddedKey === s.key,
                 'drop-before': dragIdx >= 0 && dragIdx !== idx && dropIdx === idx && dropPos === 'before',
                 'drop-after': dragIdx >= 0 && dragIdx !== idx && dropIdx === idx && dropPos === 'after'
               }"
@@ -298,36 +316,42 @@ async function save() {
               </div>
             </div>
           </div>
-
-          <!-- 新增自定义阶段 -->
-          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; background:var(--surface-alt); padding:10px; border-radius:10px; border:1px solid var(--border)">
-            <input
-              v-model="newName"
-              placeholder="新增阶段名，如：全屋定制复尺"
-              style="width:190px; padding:7px 10px; border:1px solid var(--input-border); border-radius:7px; font-size:13px"
-              @keyup.enter="addStage"
-            />
-            <input
-              v-model="newDesc"
-              placeholder="说明（选填）"
-              style="flex:1; min-width:180px; padding:7px 10px; border:1px solid var(--input-border); border-radius:7px; font-size:13px"
-              @keyup.enter="addStage"
-            />
-            <button type="button" class="btn btn-primary btn-sm" @click="addStage">
-              <Plus :size="14" /> 添加阶段
-            </button>
-          </div>
-          <div v-if="stages.length" style="margin-top:8px; display:flex; justify-content:space-between; align-items:center">
-            <span class="small muted">共 {{ stages.length }} 个阶段 · {{ currentIdx >= 0 ? `当前：第 ${currentIdx + 1} 步「${stages[currentIdx].name}」` : '未选择当前阶段' }}</span>
-            <button v-if="currentStage" type="button" class="btn btn-sm" style="padding:2px 8px; font-size:11.5px" @click="currentStage = ''">设为未开始</button>
-          </div>
         </div>
 
-        <div class="modal-foot">
-          <button class="btn" @click="$emit('close')">取消</button>
-          <button class="btn btn-primary" :disabled="saving" @click="save">
-            {{ saving ? '保存中...' : '保存阶段配置' }}
+        <!-- 固定底部新增阶段输入条 -->
+        <div class="stage-add-dock">
+          <input
+            ref="newNameInputRef"
+            v-model="newName"
+            placeholder="新增阶段名，如：全屋定制复尺"
+            class="stage-add-name"
+            @keyup.enter="addStage"
+          />
+          <input
+            v-model="newDesc"
+            placeholder="说明／关键节点（选填）"
+            class="stage-add-desc"
+            @keyup.enter="addStage"
+          />
+          <button type="button" class="btn btn-primary btn-sm" style="flex-shrink:0; padding:7px 13px" @click="addStage">
+            <Plus :size="14" /> 添加阶段
           </button>
+        </div>
+
+        <!-- 固定底栏：统计 + 设为未开始 + 取消/保存 -->
+        <div class="modal-foot stage-modal-foot">
+          <div class="stage-foot-meta">
+            <span v-if="stages.length" class="small muted">
+              共 <strong style="color:var(--text)">{{ stages.length }}</strong> 个阶段 · {{ currentIdx >= 0 ? `当前：第 ${currentIdx + 1} 步「${stages[currentIdx].name}」` : '未选择当前阶段' }}
+            </span>
+            <button v-if="currentStage && stages.length" type="button" class="btn btn-sm" style="padding:2px 8px; font-size:11.5px" @click="currentStage = ''">设为未开始</button>
+          </div>
+          <div style="display:flex; gap:8px; flex-shrink:0">
+            <button class="btn" @click="$emit('close')">取消</button>
+            <button class="btn btn-primary" :disabled="saving" @click="save">
+              {{ saving ? '保存中...' : '保存阶段配置' }}
+            </button>
+          </div>
         </div>
       </div>
     </div>

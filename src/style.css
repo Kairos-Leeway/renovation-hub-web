@@ -2586,6 +2586,98 @@ tr.row-recent:hover {
   color: #fff;
 }
 
+/* 阶段配置弹窗固定顶/底结构与新增输入条 */
+.stage-modal-box {
+  max-width: 780px;
+  max-height: min(86vh, 760px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.stage-modal-toolbar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+.stage-modal-scroll {
+  flex: 1;
+  min-height: 180px;
+  overflow-y: auto;
+  padding: 12px 20px;
+}
+.stage-add-dock {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 -6px 18px -12px rgba(15, 23, 42, 0.16);
+}
+.stage-add-name,
+.stage-add-desc {
+  padding: 7px 10px;
+  border: 1px solid var(--input-border);
+  border-radius: 7px;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--text);
+  background: var(--surface);
+  outline: none;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.stage-add-name { width: 200px; flex-shrink: 0; }
+.stage-add-desc { flex: 1; min-width: 140px; }
+.stage-add-name:hover,
+.stage-add-desc:hover { border-color: var(--input-border-hover); }
+.stage-add-name:focus,
+.stage-add-desc:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+.stage-modal-foot {
+  flex-shrink: 0;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.stage-foot-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.stage-edit-row.is-just-added {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  box-shadow: 0 0 0 2px var(--primary-soft);
+}
+@media (max-width: 640px) {
+  .stage-add-dock {
+    flex-wrap: wrap;
+    padding: 10px 14px;
+  }
+  .stage-add-name {
+    width: 100%;
+  }
+  .stage-add-desc {
+    min-width: 0;
+  }
+  .stage-modal-scroll,
+  .stage-modal-toolbar {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+}
+
 /* 阶段配置弹窗行与拖拽排序 */
 .stage-drag-list {
   display: flex;
