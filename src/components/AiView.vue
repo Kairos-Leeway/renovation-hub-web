@@ -468,11 +468,20 @@ async function submitTplConfirm() {
   }
 }
 
+const ITEM_ACTION_TYPES = new Set(['CREATE_ITEM', 'UPDATE_PRICE'])
+const EDITABLE_ACTION_TYPES = new Set(['CREATE_ITEM', 'UPDATE_PRICE', 'SAVE_TEMPLATE'])
+function isItemAction(action) {
+  return ITEM_ACTION_TYPES.has(action?.type)
+}
+function isEditableAction(action) {
+  return EDITABLE_ACTION_TYPES.has(action?.type)
+}
+
 async function quickConfirmAction(action) {
   if (action._state !== 'pending') return
   action._state = 'saving'
   try {
-    const imgsToSave = action.type === 'SAVE_TEMPLATE' ? [] : findImagesForAction(action)
+    const imgsToSave = isItemAction(action) ? findImagesForAction(action) : []
     const saved = await api.executeAiAction({
       actionId: action.actionId,
       type: action.type,
@@ -483,15 +492,17 @@ async function quickConfirmAction(action) {
       replaceExistingImages: false,
       status: 'done'
     })
-    if (saved?.id && action.type !== 'SAVE_TEMPLATE') {
+    if (saved?.id && isItemAction(action)) {
       action.payload = { ...(action.payload || {}), itemId: saved.id }
     }
     action._state = 'done'
     action.status = 'done'
     if (action.type === 'SAVE_TEMPLATE') {
       emit('notify', saved?.group ? '模板与菜单已一并创建' : '视图模板已保存', 'success')
-    } else {
+    } else if (isItemAction(action)) {
       emit('notify', imgsToSave.length ? `已入库并附加 ${imgsToSave.length} 张图片` : '已入库并更新', 'success')
+    } else {
+      emit('notify', '已执行确认操作', 'success')
     }
     emit('data-changed')
   } catch (e) {
@@ -539,7 +550,7 @@ async function confirmAllActions(msg) {
     for (const act of targets) {
       act._state = 'saving'
       try {
-        const imgsToSave = act.type === 'SAVE_TEMPLATE' ? [] : findImagesForAction(act)
+        const imgsToSave = isItemAction(act) ? findImagesForAction(act) : []
         const saved = await api.executeAiAction({
           actionId: act.actionId,
           type: act.type,
@@ -550,7 +561,7 @@ async function confirmAllActions(msg) {
           replaceExistingImages: false,
           status: 'done'
         })
-        if (saved?.id && act.type !== 'SAVE_TEMPLATE') {
+        if (saved?.id && isItemAction(act)) {
           act.payload = { ...(act.payload || {}), itemId: saved.id }
         }
         act._state = 'done'
@@ -640,18 +651,18 @@ onMounted(loadMeta)
                 </span>
               </div>
               <div v-if="m.pendingActions[0]._state === 'pending'" style="display:flex; gap:8px; flex-wrap:wrap">
-                <button class="btn btn-sm btn-primary" @click="openConfirmForm(m.pendingActions[0])">
+                <button v-if="isEditableAction(m.pendingActions[0])" class="btn btn-sm btn-primary" @click="openConfirmForm(m.pendingActions[0])">
                   <Pencil :size="12" /> 修改确认
                 </button>
-                <button class="btn btn-sm btn-success" @click="quickConfirmAction(m.pendingActions[0])">{{ m.pendingActions[0].type === 'SAVE_TEMPLATE' ? '确认创建' : '直接入库' }}</button>
+                <button class="btn btn-sm btn-success" @click="quickConfirmAction(m.pendingActions[0])">{{ m.pendingActions[0].type === 'SAVE_TEMPLATE' ? '确认创建' : (isItemAction(m.pendingActions[0]) ? '直接入库' : '确认执行') }}</button>
                 <button class="btn btn-sm" @click="cancelAction(m.pendingActions[0])">取消</button>
               </div>
               <div v-else-if="m.pendingActions[0]._state === 'saving'" class="small muted">正在入库...</div>
               <div v-else-if="m.pendingActions[0]._state === 'done'" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
                 <span class="small" style="color:var(--success); font-weight:600">
-                  <CheckCircle2 :size="13" style="vertical-align:middle" /> 已入库
+                  <CheckCircle2 :size="13" style="vertical-align:middle" /> 已完成
                 </span>
-                <button v-if="m.pendingActions[0].type !== 'DELETE_ITEM'" class="btn btn-sm" @click="openConfirmForm(m.pendingActions[0])">
+                <button v-if="isEditableAction(m.pendingActions[0])" class="btn btn-sm" @click="openConfirmForm(m.pendingActions[0])">
                   <Pencil :size="12" /> 修改
                 </button>
               </div>
@@ -682,14 +693,14 @@ onMounted(loadMeta)
                       </td>
                       <td style="padding:7px 10px; text-align:right; white-space:nowrap; vertical-align:middle">
                         <template v-if="act._state === 'pending'">
-                          <button class="btn btn-sm btn-icon" title="修改确认" @click="openConfirmForm(act)"><Pencil :size="12" /></button>
-                          <button class="btn btn-sm btn-icon btn-success" style="margin-left:4px" title="入库" @click="quickConfirmAction(act)"><CheckCircle2 :size="12" /></button>
+                          <button v-if="isEditableAction(act)" class="btn btn-sm btn-icon" title="修改确认" @click="openConfirmForm(act)"><Pencil :size="12" /></button>
+                          <button class="btn btn-sm btn-icon btn-success" style="margin-left:4px" title="确认执行" @click="quickConfirmAction(act)"><CheckCircle2 :size="12" /></button>
                           <button class="btn btn-sm btn-icon" style="margin-left:4px" title="取消" @click="cancelAction(act)"><X :size="12" /></button>
                         </template>
-                        <span v-else-if="act._state === 'saving'" class="small muted">入库中...</span>
+                        <span v-else-if="act._state === 'saving'" class="small muted">执行中...</span>
                         <template v-else-if="act._state === 'done'">
-                          <span class="badge badge-green">已入库</span>
-                          <button v-if="act.type !== 'DELETE_ITEM'" class="btn btn-sm btn-icon" style="margin-left:5px" title="修改" @click="openConfirmForm(act)"><Pencil :size="12" /></button>
+                          <span class="badge badge-green">已完成</span>
+                          <button v-if="isEditableAction(act)" class="btn btn-sm btn-icon" style="margin-left:5px" title="修改" @click="openConfirmForm(act)"><Pencil :size="12" /></button>
                         </template>
                         <span v-else class="badge badge-slate">已取消</span>
                       </td>
