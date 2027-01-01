@@ -2,8 +2,9 @@
 import { ref, computed, onMounted } from 'vue'
 import { Lock, Image as ImageIcon, ExternalLink, Search, LayoutGrid, List, FileSpreadsheet, FileText, FileCode, Paperclip } from 'lucide-vue-next'
 import { api, fmtMoney, fmtDiff } from '../api.js'
-import { getListColumns, parseExtra, formatExtraValue } from '../templateUtils.js'
+import { getListColumns, getColRawValue, isNativeFieldKey, resolveCellHref, formatLinkLabel, formatExtraValue } from '../templateUtils.js'
 import Lightbox from './Lightbox.vue'
+import ItemDetailModal from './ItemDetailModal.vue'
 
 const props = defineProps({
   token: { type: String, required: true }
@@ -13,9 +14,21 @@ const loading = ref(true)
 const errorMsg = ref('')
 const data = ref(null)
 const activeCode = ref('')
-const viewMode = ref('table')
+const isMobile = typeof window !== 'undefined' && window.innerWidth <= 840
+const viewMode = ref(isMobile ? 'card' : 'table')
+const userToggledView = ref(false)
 const keyword = ref('')
 const previewImg = ref(null)
+const detailItem = ref(null)
+
+function onRowClick(e, it) {
+  if (e.target.closest('button, a, input, select, textarea, .col-resize-handle')) return
+  detailItem.value = it
+}
+
+function getHref(col, rawVal) {
+  return resolveCellHref(col, rawVal)
+}
 
 const allowCols = computed(() => new Set(data.value?.allowColumns || []))
 const allColsAllowed = computed(() => !data.value?.allowColumns?.length)
@@ -29,6 +42,35 @@ const activeTemplate = computed(() => {
   return (data.value?.templates || []).find(t => t.id === tid) || null
 })
 const customCols = computed(() => getListColumns(activeTemplate.value))
+const customColKeys = computed(() => new Set(customCols.value.map(c => c.key)))
+const visibleCustomCols = computed(() =>
+  customCols.value.filter(col => !isNativeFieldKey(col.key) || canSee(col.key))
+)
+const showNativeModelCol = computed(() => canSee('model') && !customColKeys.value.has('model'))
+const showNativeRemarkSub = computed(() => canSee('remark') && !customColKeys.value.has('remark'))
+const showNativeBodySize = computed(() => canSee('bodySize') && !customColKeys.value.has('bodySize'))
+const showNativeCutoutSize = computed(() => canSee('cutoutSize') && !customColKeys.value.has('cutoutSize'))
+const showNativePowerWaterGas = computed(() => canSee('powerWaterGas') && !customColKeys.value.has('powerWaterGas'))
+const showNativePlumbingPos = computed(() => canSee('plumbingPos') && !customColKeys.value.has('plumbingPos'))
+const showNativeStatus = computed(() => canSee('status') && !customColKeys.value.has('status'))
+const tableColCount = computed(() => {
+  let n = 2 // name + quantity
+  if (canSee('category')) n++
+  if (canSee('location')) n++
+  if (canSee('attachments')) n++
+  if (showNativeModelCol.value) n++
+  if (canSee('unitPrice')) n++
+  if (canSee('paidAmount')) n++
+  if (canSee('effectiveTotal')) n++
+  if (canSee('diffAmount')) n++
+  n += visibleCustomCols.value.length
+  if (showNativeBodySize.value) n++
+  if (showNativeCutoutSize.value) n++
+  if (showNativePowerWaterGas.value) n++
+  if (showNativePlumbingPos.value) n++
+  if (showNativeStatus.value) n++
+  return n
+})
 
 const allActiveItems = computed(() => {
   if (!activeGroup.value) return []
@@ -68,7 +110,13 @@ const summaryStats = computed(() => {
 })
 
 function cellVal(it, col) {
-  return formatExtraValue(col, parseExtra(it.extraJson)[col.key], it)
+  return formatExtraValue(col, getColRawValue(col, it), it)
+}
+
+function hasCardColValue(it, col) {
+  if (col.type === 'formula') return Boolean(col.formula)
+  const v = getColRawValue(col, it)
+  return v !== undefined && v !== null && String(v).trim() !== ''
 }
 
 function attType(att) {
@@ -88,7 +136,9 @@ onMounted(async () => {
     data.value = res
     if (res.groups?.length) {
       activeCode.value = res.groups[0].code
-      viewMode.value = res.groups[0].viewType === 'CARD' ? 'card' : 'table'
+      if (!userToggledView.value && !isMobile) {
+        viewMode.value = res.groups[0].viewType === 'CARD' ? 'card' : 'table'
+      }
     }
   } catch (e) {
     errorMsg.value = e.message || '分享链接已失效'
@@ -145,10 +195,10 @@ onMounted(async () => {
             <Search :size="14" class="search-icon" />
             <input v-model="keyword" placeholder="搜索名称 / 型号 / 位置..." style="padding:6px 10px 6px 32px; font-size:12.5px" />
           </div>
-          <button class="btn btn-sm" :class="{ 'btn-primary': viewMode === 'table' }" @click="viewMode = 'table'">
+          <button class="btn btn-sm" :class="{ 'btn-primary': viewMode === 'table' }" @click="userToggledView = true; viewMode = 'table'">
             <List :size="13" /> 表格
           </button>
-          <button class="btn btn-sm" :class="{ 'btn-primary': viewMode === 'card' }" @click="viewMode = 'card'">
+          <button class="btn btn-sm" :class="{ 'btn-primary': viewMode === 'card' }" @click="userToggledView = true; viewMode = 'card'">
             <LayoutGrid :size="13" /> 卡片
           </button>
         </div>
@@ -181,7 +231,7 @@ onMounted(async () => {
       <!-- 卡片视图（内部滚动） -->
       <div v-if="viewMode === 'card'" class="scroll-region" style="padding-bottom:8px">
         <div class="device-grid" style="grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:14px">
-        <div v-for="it in activeItems" :key="it.id" class="device-card" style="padding:18px; gap:12px">
+        <div v-for="it in activeItems" :key="it.id" class="device-card row-clickable" style="padding:18px; gap:12px" @click="onRowClick($event, it)">
           <div class="device-card-head">
             <div style="min-width:0; flex:1">
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px">
@@ -200,13 +250,13 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div v-if="canSee('bodySize') || canSee('cutoutSize') || canSee('powerWaterGas') || canSee('plumbingPos') || customCols.length" class="spec-list" style="background:#f8fafc; padding:10px 12px; border-radius:8px; border:1px solid var(--border)">
-            <div v-if="canSee('bodySize') && it.bodySize" class="spec-row"><span class="spec-k" style="min-width:76px">机身尺寸</span><span class="spec-v">{{ it.bodySize }}</span></div>
-            <div v-if="canSee('cutoutSize') && it.cutoutSize" class="spec-row"><span class="spec-k" style="min-width:76px">开孔预留</span><span class="spec-v bold">{{ it.cutoutSize }}</span></div>
-            <div v-if="canSee('powerWaterGas') && it.powerWaterGas" class="spec-row"><span class="spec-k" style="min-width:76px">水电气源</span><span class="spec-v">{{ it.powerWaterGas }}</span></div>
-            <div v-if="canSee('plumbingPos') && it.plumbingPos" class="spec-row"><span class="spec-k" style="min-width:76px">接口位置</span><span class="spec-v">{{ it.plumbingPos }}</span></div>
-            <template v-for="col in customCols" :key="col.key">
-              <div v-if="col.type === 'formula' ? Boolean(col.formula) : (parseExtra(it.extraJson)[col.key] !== undefined && String(parseExtra(it.extraJson)[col.key]).trim() !== '')" class="spec-row">
+          <div v-if="showNativeBodySize || showNativeCutoutSize || showNativePowerWaterGas || showNativePlumbingPos || visibleCustomCols.length" class="spec-list" style="background:#f8fafc; padding:10px 12px; border-radius:8px; border:1px solid var(--border)">
+            <div v-if="showNativeBodySize && it.bodySize" class="spec-row"><span class="spec-k" style="min-width:76px">机身尺寸</span><span class="spec-v">{{ it.bodySize }}</span></div>
+            <div v-if="showNativeCutoutSize && it.cutoutSize" class="spec-row"><span class="spec-k" style="min-width:76px">开孔预留</span><span class="spec-v bold">{{ it.cutoutSize }}</span></div>
+            <div v-if="showNativePowerWaterGas && it.powerWaterGas" class="spec-row"><span class="spec-k" style="min-width:76px">水电气源</span><span class="spec-v">{{ it.powerWaterGas }}</span></div>
+            <div v-if="showNativePlumbingPos && it.plumbingPos" class="spec-row"><span class="spec-k" style="min-width:76px">接口位置</span><span class="spec-v">{{ it.plumbingPos }}</span></div>
+            <template v-for="col in visibleCustomCols" :key="col.key">
+              <div v-if="col.key !== 'model' && col.key !== 'status' && col.key !== 'sourceUrl' && col.key !== 'vendorNote' && col.key !== 'remark' && hasCardColValue(it, col)" class="spec-row">
                 <span class="spec-k" style="min-width:76px">{{ col.label }}</span>
                 <span class="spec-v">{{ cellVal(it, col) }}</span>
               </div>
@@ -254,58 +304,31 @@ onMounted(async () => {
                 <th v-if="canSee('category')" style="min-width:92px; white-space:nowrap">分类</th>
                 <th v-if="canSee('location')" style="min-width:82px; white-space:nowrap">位置</th>
                 <th style="min-width:190px">产品名称</th>
-                <th v-if="canSee('model')" style="min-width:140px">型号 / 规格</th>
+                <th v-if="canSee('attachments')" style="min-width:165px">附件</th>
+                <th v-if="showNativeModelCol" style="min-width:140px">型号 / 规格</th>
                 <th class="td-center" style="min-width:74px; white-space:nowrap">数量</th>
                 <th v-if="canSee('unitPrice')" class="td-right" style="min-width:84px; white-space:nowrap">单价</th>
                 <th v-if="canSee('paidAmount')" class="td-right" style="min-width:84px; white-space:nowrap">已付</th>
                 <th v-if="canSee('effectiveTotal')" class="td-right" style="min-width:90px; white-space:nowrap">计入总价</th>
                 <th v-if="canSee('diffAmount')" class="td-right" style="min-width:92px; white-space:nowrap">差额/待付</th>
-                <th v-for="col in customCols" :key="col.key" :class="{ 'td-right': col.type === 'money' || col.type === 'number' || col.type === 'formula' }" style="min-width:104px; white-space:nowrap">{{ col.label }}</th>
-                <th v-if="canSee('bodySize')" style="min-width:140px">机身尺寸</th>
-                <th v-if="canSee('cutoutSize')" style="min-width:150px">开孔预留</th>
-                <th v-if="canSee('powerWaterGas')" style="min-width:140px">水电气源</th>
-                <th v-if="canSee('plumbingPos')" style="min-width:130px">给排水接口</th>
-                <th v-if="canSee('status')" class="td-center" style="min-width:82px; white-space:nowrap">状态</th>
-                <th v-if="canSee('attachments')" style="min-width:150px">附件</th>
+                <th v-for="col in visibleCustomCols" :key="col.key" :class="{ 'td-right': col.type === 'money' || col.type === 'number' || col.type === 'formula', 'td-center': col.key === 'status' }" style="min-width:104px; white-space:nowrap">{{ col.label }}</th>
+                <th v-if="showNativeBodySize" style="min-width:140px">机身尺寸</th>
+                <th v-if="showNativeCutoutSize" style="min-width:150px">开孔预留</th>
+                <th v-if="showNativePowerWaterGas" style="min-width:140px">水电气源</th>
+                <th v-if="showNativePlumbingPos" style="min-width:130px">给排水接口</th>
+                <th v-if="showNativeStatus" class="td-center" style="min-width:82px; white-space:nowrap">状态</th>
               </tr>
             </thead>
             <Transition name="chip-swap" mode="out-in">
           <tbody :key="activeCode">
-              <tr v-for="(it, idx) in activeItems" :key="it.id" :style="idx % 2 === 1 ? 'background:#fafcff' : ''">
+              <tr v-for="(it, idx) in activeItems" :key="it.id" class="row-clickable" :style="idx % 2 === 1 ? 'background:#fafcff' : ''" @click="onRowClick($event, it)">
                 <td v-if="canSee('category')" style="white-space:nowrap"><span class="badge badge-slate">{{ it.category }}</span></td>
                 <td v-if="canSee('location')" class="muted" style="white-space:nowrap">{{ it.location }}</td>
                 <td style="min-width:190px; max-width:280px; line-height:1.45">
                   <div style="font-weight:600; color:#0f172a">{{ it.name }}</div>
-                  <div v-if="canSee('remark') && it.remark" class="small muted" style="margin-top:3px; line-height:1.4">{{ it.remark }}</div>
+                  <div v-if="showNativeRemarkSub && it.remark" class="small muted" style="margin-top:3px; line-height:1.4">{{ it.remark }}</div>
                 </td>
-                <td v-if="canSee('model')" class="small" style="color:#334155; line-height:1.4">{{ it.model || '—' }}</td>
-                <td class="td-center num" style="white-space:nowrap">
-                  <span v-if="it.quantity != null" style="font-size:12px; color:var(--primary); background:#eff6ff; padding:2px 7px; border-radius:4px; font-weight:600">
-                    {{ it.quantity }} {{ it.unit || '项' }}
-                  </span>
-                  <span v-else class="muted">—</span>
-                </td>
-                <td v-if="canSee('unitPrice')" class="td-right num" style="white-space:nowrap">{{ it.unitPrice != null ? fmtMoney(it.unitPrice) : '—' }}</td>
-                <td v-if="canSee('paidAmount')" class="td-right num" style="white-space:nowrap; color:var(--success)">{{ it.paidAmount != null ? fmtMoney(it.paidAmount) : '—' }}</td>
-                <td v-if="canSee('effectiveTotal')" class="td-right num price-cell" style="white-space:nowrap">{{ it.effectiveTotal != null ? fmtMoney(it.effectiveTotal) : '—' }}</td>
-                <td v-if="canSee('diffAmount')" class="td-right num" style="white-space:nowrap">
-                  <span v-if="it.diffAmount != null" :class="it.diffAmount > 0 ? 'diff-pos' : (it.diffAmount < 0 ? 'diff-neg' : 'muted')">
-                    {{ it.diffAmount === 0 ? '0' : fmtDiff(it.diffAmount) }}
-                  </span>
-                  <span v-else-if="it.budgetTotal != null && Number(it.budgetTotal) > Number(it.paidAmount || 0)" class="small" style="color:#d97706">
-                    待付 {{ fmtMoney(Number(it.budgetTotal) - Number(it.paidAmount || 0)) }}
-                  </span>
-                  <span v-else class="muted">—</span>
-                </td>
-                <td v-for="col in customCols" :key="col.key" class="small" :class="{ 'td-right num': col.type === 'money' || col.type === 'number' || col.type === 'formula' }" style="line-height:1.45">
-                  {{ cellVal(it, col) }}
-                </td>
-                <td v-if="canSee('bodySize')" class="small" style="line-height:1.45; color:#334155">{{ it.bodySize || '—' }}</td>
-                <td v-if="canSee('cutoutSize')" class="small bold" style="line-height:1.45; color:#0f172a">{{ it.cutoutSize || '—' }}</td>
-                <td v-if="canSee('powerWaterGas')" class="small" style="line-height:1.45; color:#334155">{{ it.powerWaterGas || '—' }}</td>
-                <td v-if="canSee('plumbingPos')" class="small" style="line-height:1.45; color:#334155">{{ it.plumbingPos || '—' }}</td>
-                <td v-if="canSee('status')" class="td-center" style="white-space:nowrap"><span v-if="it.status" class="badge badge-teal">{{ it.status }}</span></td>
-                <td v-if="canSee('attachments')" style="min-width:180px; max-width:260px">
+                <td v-if="canSee('attachments')" style="min-width:165px; max-width:240px">
                   <div v-if="it.attachments?.length" style="display:flex; flex-direction:column; gap:4px">
                     <button
                       v-for="att in it.attachments"
@@ -325,9 +348,40 @@ onMounted(async () => {
                   </div>
                   <span v-else class="muted small">—</span>
                 </td>
+                <td v-if="showNativeModelCol" class="small" style="color:#334155; line-height:1.4">{{ it.model || '—' }}</td>
+                <td class="td-center num" style="white-space:nowrap">
+                  <span v-if="it.quantity != null" style="font-size:12px; color:var(--primary); background:#eff6ff; padding:2px 7px; border-radius:4px; font-weight:600">
+                    {{ it.quantity }} {{ it.unit || '项' }}
+                  </span>
+                  <span v-else class="muted">—</span>
+                </td>
+                <td v-if="canSee('unitPrice')" class="td-right num" style="white-space:nowrap">{{ it.unitPrice != null ? fmtMoney(it.unitPrice) : '—' }}</td>
+                <td v-if="canSee('paidAmount')" class="td-right num" style="white-space:nowrap; color:var(--success)">{{ it.paidAmount != null ? fmtMoney(it.paidAmount) : '—' }}</td>
+                <td v-if="canSee('effectiveTotal')" class="td-right num price-cell" style="white-space:nowrap">{{ it.effectiveTotal != null ? fmtMoney(it.effectiveTotal) : '—' }}</td>
+                <td v-if="canSee('diffAmount')" class="td-right num" style="white-space:nowrap">
+                  <span v-if="it.diffAmount != null" :class="it.diffAmount > 0 ? 'diff-pos' : (it.diffAmount < 0 ? 'diff-neg' : 'muted')">
+                    {{ it.diffAmount === 0 ? '0' : fmtDiff(it.diffAmount) }}
+                  </span>
+                  <span v-else-if="it.budgetTotal != null && Number(it.budgetTotal) > Number(it.paidAmount || 0)" class="small" style="color:#d97706">
+                    待付 {{ fmtMoney(Number(it.budgetTotal) - Number(it.paidAmount || 0)) }}
+                  </span>
+                  <span v-else class="muted">—</span>
+                </td>
+                <td v-for="col in visibleCustomCols" :key="col.key" class="small" :class="{ 'td-right num': col.type === 'money' || col.type === 'number' || col.type === 'formula', 'td-center': col.key === 'status', 'bold': col.key === 'cutoutSize' }" style="line-height:1.45; color:#334155">
+                  <a v-if="getHref(col, getColRawValue(col, it))" :href="getHref(col, getColRawValue(col, it))" target="_blank" rel="noopener noreferrer" class="cell-link">
+                    <ExternalLink :size="12" /> {{ formatLinkLabel(getHref(col, getColRawValue(col, it))) }}
+                  </a>
+                  <span v-else-if="col.type === 'select' && getColRawValue(col, it)" class="badge badge-teal">{{ getColRawValue(col, it) }}</span>
+                  <span v-else>{{ cellVal(it, col) }}</span>
+                </td>
+                <td v-if="showNativeBodySize" class="small" style="line-height:1.45; color:#334155">{{ it.bodySize || '—' }}</td>
+                <td v-if="showNativeCutoutSize" class="small bold" style="line-height:1.45; color:#0f172a">{{ it.cutoutSize || '—' }}</td>
+                <td v-if="showNativePowerWaterGas" class="small" style="line-height:1.45; color:#334155">{{ it.powerWaterGas || '—' }}</td>
+                <td v-if="showNativePlumbingPos" class="small" style="line-height:1.45; color:#334155">{{ it.plumbingPos || '—' }}</td>
+                <td v-if="showNativeStatus" class="td-center" style="white-space:nowrap"><span v-if="it.status" class="badge badge-teal">{{ it.status }}</span></td>
               </tr>
               <tr v-if="!activeItems.length">
-                <td colspan="14" class="td-center muted" style="padding:40px">暂无可查看项目</td>
+                <td :colspan="tableColCount" class="td-center muted" style="padding:40px">暂无可查看项目</td>
               </tr>
             </tbody>
             </Transition>
@@ -335,6 +389,16 @@ onMounted(async () => {
         </div>
       </div>
     </main>
+
+    <ItemDetailModal
+      :visible="Boolean(detailItem)"
+      :item="detailItem"
+      :template="activeTemplate"
+      :readonly="true"
+      :allow-columns="data?.allowColumns || []"
+      @close="detailItem = null"
+      @preview="att => previewImg = att"
+    />
 
     <Lightbox :image="previewImg" @close="previewImg = null" />
   </div>

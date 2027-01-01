@@ -400,10 +400,11 @@ async function removeAttachment(att) {
             模板自定义字段 · {{ activeTemplate?.name }}
           </div>
           <div class="form-grid">
-            <div v-for="col in ungroupedCustomCols" :key="col.key" class="form-field" :class="{ full: col.type === 'textarea' }">
+            <div v-for="col in ungroupedCustomCols" :key="col.key" class="form-field" :class="{ full: col.type === 'textarea' || col.type === 'url' }">
               <label>
                 {{ col.label }}{{ col.unit ? `（${col.unit}）` : '' }}<span v-if="col.required && col.type !== 'formula'" style="color:var(--danger)"> *</span>
                 <span v-if="col.type === 'formula'" class="badge badge-blue" style="margin-left:4px; font-size:10px">公式自动算</span>
+                <span v-else-if="col.type === 'url'" class="badge badge-slate" style="margin-left:4px; font-size:10px">链接</span>
               </label>
               <input
                 v-if="col.type === 'formula'"
@@ -418,6 +419,7 @@ async function removeAttachment(att) {
                 <option v-for="opt in (col.options || [])" :key="opt" :value="opt">{{ opt }}</option>
               </select>
               <input v-else-if="col.type === 'date'" v-model="extraValues[col.key]" type="date" />
+              <input v-else-if="col.type === 'url'" v-model="extraValues[col.key]" type="url" placeholder="https://..." />
               <input v-else-if="col.type === 'number' || col.type === 'money'" v-model="extraValues[col.key]" type="number" step="0.01" :placeholder="col.type === 'money' ? '元' : (col.unit || '')" />
               <input v-else v-model="extraValues[col.key]" type="text" :placeholder="col.unit || ''" />
             </div>
@@ -439,10 +441,11 @@ async function removeAttachment(att) {
             <component :is="openSections[sec.name] ? ChevronDown : ChevronRight" :size="16" class="muted" />
           </button>
           <div v-if="openSections[sec.name]" class="form-grid" style="padding:12px">
-            <div v-for="col in sec.cols" :key="col.key" class="form-field" :class="{ full: col.type === 'textarea' }">
+            <div v-for="col in sec.cols" :key="col.key" class="form-field" :class="{ full: col.type === 'textarea' || col.type === 'url' }">
               <label>
                 {{ col.label }}{{ col.unit ? `（${col.unit}）` : '' }}<span v-if="col.required && col.type !== 'formula'" style="color:var(--danger)"> *</span>
                 <span v-if="col.type === 'formula'" class="badge badge-blue" style="margin-left:4px; font-size:10px">公式自动算</span>
+                <span v-else-if="col.type === 'url'" class="badge badge-slate" style="margin-left:4px; font-size:10px">链接</span>
               </label>
               <input
                 v-if="col.type === 'formula'"
@@ -457,6 +460,7 @@ async function removeAttachment(att) {
                 <option v-for="opt in (col.options || [])" :key="opt" :value="opt">{{ opt }}</option>
               </select>
               <input v-else-if="col.type === 'date'" v-model="extraValues[col.key]" type="date" />
+              <input v-else-if="col.type === 'url'" v-model="extraValues[col.key]" type="url" placeholder="https://..." />
               <input v-else-if="col.type === 'number' || col.type === 'money'" v-model="extraValues[col.key]" type="number" step="0.01" :placeholder="col.type === 'money' ? '元' : (col.unit || '')" />
               <input v-else v-model="extraValues[col.key]" type="text" :placeholder="col.unit || ''" />
             </div>

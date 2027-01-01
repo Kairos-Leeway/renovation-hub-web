@@ -344,6 +344,7 @@ async function removeTemplate(tpl) {
                   placeholder="下拉选项（用逗号分隔，如：实木，多层板，颗粒板）"
                   style="flex:1; min-width:200px; padding:4px 8px; border:1px solid var(--border-strong); border-radius:6px; font-size:12px"
                 />
+                <span v-if="col.type === 'url'" class="small" style="color:var(--primary)">表格与卡片中会自动渲染为可点击链接</span>
               </div>
               <div v-if="col.type === 'formula'" style="margin-top:7px; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:6px; padding:7px 8px">
                 <input

@@ -4,6 +4,7 @@ import { evalFormula } from './formulaEval.js'
 export const COLUMN_TYPES = [
   { value: 'text', label: '单行文本' },
   { value: 'textarea', label: '多行文本' },
+  { value: 'url', label: '链接 (URL)' },
   { value: 'number', label: '数字' },
   { value: 'money', label: '金额 (¥)' },
   { value: 'date', label: '日期' },
@@ -22,7 +23,7 @@ export const BUILTIN_FORMULA_VARS = [
 export const NATIVE_FIELD_PRESETS = [
   { key: 'model', label: '型号／规格', type: 'text', unit: '', section: '' },
   { key: 'vendorNote', label: '渠道说明', type: 'text', unit: '', section: '' },
-  { key: 'sourceUrl', label: '商品链接', type: 'text', unit: '', section: '' },
+  { key: 'sourceUrl', label: '商品链接', type: 'url', unit: '', section: '' },
   { key: 'remark', label: '备注', type: 'textarea', unit: '', section: '' },
   { key: 'status', label: '状态', type: 'select', unit: '', section: '', options: ['待报价', '已选待下单', '已下单', '已到货', '已安装', '已签约', '待发生', '已结清'] },
   { key: 'bodySize', label: '机身尺寸', type: 'text', unit: 'mm', section: '尺寸与预留' },
@@ -35,6 +36,41 @@ export const NATIVE_FIELD_KEYS = new Set(NATIVE_FIELD_PRESETS.map(f => f.key))
 
 export function isNativeFieldKey(key) {
   return NATIVE_FIELD_KEYS.has(key)
+}
+
+export function isUrlColumn(col) {
+  if (!col) return false
+  if (col.type === 'url') return true
+  const key = String(col.key || '')
+  const label = String(col.label || '')
+  return /(url|link)$/i.test(key) || key === 'sourceUrl' || /(链接|网址)/.test(label)
+}
+
+export function normalizeHref(rawVal, allowBareDomain = false) {
+  if (rawVal === null || rawVal === undefined) return ''
+  const s = String(rawVal).trim()
+  if (!s || /\s/.test(s)) return ''
+  if (/^https?:\/\//i.test(s)) return s
+  if (allowBareDomain) {
+    if (/^(javascript|data|vbscript|file):/i.test(s)) return ''
+    if (/^www\./i.test(s) || /^[a-z0-9-]+(\.[a-z0-9-]+)+\b/i.test(s)) {
+      return `https://${s}`
+    }
+  }
+  return ''
+}
+
+export function resolveCellHref(col, rawVal) {
+  return normalizeHref(rawVal, isUrlColumn(col))
+}
+
+export function formatLinkLabel(href) {
+  try {
+    const u = new URL(href)
+    return u.hostname.replace(/^www\./i, '') || '查看链接'
+  } catch {
+    return '查看链接'
+  }
 }
 
 export function getColRawValue(col, item, extraObj = null) {
