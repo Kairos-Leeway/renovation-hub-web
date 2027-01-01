@@ -22,6 +22,7 @@ import HouseModal from './components/HouseModal.vue'
 import StageModal from './components/StageModal.vue'
 import AuditLogModal from './components/AuditLogModal.vue'
 import SpendPill from './components/SpendPill.vue'
+import ThemePicker from './components/ThemePicker.vue'
 import InviteModal from './components/InviteModal.vue'
 import Lightbox from './components/Lightbox.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
@@ -739,6 +740,7 @@ onUnmounted(() => {
             </div>
           </div>
 
+          <ThemePicker />
           <button class="dock-icon-btn" title="全员操作日志" @click="openAuditLog(null)"><ScrollText :size="15" /></button>
           <button
             class="dock-icon-btn"

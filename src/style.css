@@ -3429,5 +3429,329 @@ tr.row-accept-approved > td:first-child {
   padding: 8px 11px;
   border: 1px solid var(--border);
   border-radius: 9px;
-  background: #fff;
+  background: var(--surface);
 }
+
+/* =========================================================
+   多主题切换器（6 套建筑级精选主题，即时切换并持久记住）
+   ========================================================= */
+.theme-swatch-group {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+.theme-swatch-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.14);
+}
+.theme-swatch-dot + .theme-swatch-dot {
+  margin-left: -4px;
+}
+.theme-opt-row {
+  gap: 9px !important;
+  justify-content: flex-start !important;
+  padding: 7px 9px !important;
+}
+
+/* 分享页顶栏（随主题动态切换） */
+.share-header {
+  flex-shrink: 0;
+  background: var(--dock-bg, rgba(255, 255, 255, 0.82));
+  backdrop-filter: blur(20px) saturate(165%);
+  color: var(--dock-text, #182230);
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  border-bottom: 1px solid var(--dock-border, rgba(15, 23, 42, 0.08));
+  box-shadow: 0 4px 16px -8px rgba(15, 23, 42, 0.1);
+  z-index: 20;
+}
+.share-header-title { font-size: 15px; font-weight: 700; color: var(--dock-text, #182230); }
+.share-header-sub { font-size: 12.5px; color: var(--dock-muted, #64748b); margin-left: 10px; }
+.share-badge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--primary-soft);
+  border: 1px solid var(--border-strong);
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.share-visitor-pill {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  color: var(--text);
+  gap: 4px;
+  padding: 3px 9px;
+}
+
+/* Theme variables applied cleanly to dock, canvas, chips & hero */
+:root,
+[data-theme="cloud"] {
+  --dock-bg: rgba(255, 255, 255, 0.78);
+  --dock-border: rgba(15, 23, 42, 0.09);
+  --dock-text: #182230;
+  --dock-muted: #64748b;
+  --dock-rail: rgba(15, 23, 42, 0.045);
+  --dock-active-bg: #ffffff;
+  --dock-active-text: #182230;
+  --dock-icon-bg: rgba(255, 255, 255, 0.72);
+  --dock-icon-hover: #eef2f7;
+  --ambient-bg:
+    radial-gradient(960px 440px at 88% -8%, rgba(56, 189, 248, 0.10), transparent 64%),
+    radial-gradient(760px 380px at 8% -4%, rgba(99, 102, 241, 0.06), transparent 62%),
+    var(--bg);
+}
+
+/* 2. 暖沙原木（Japandi 家居感） */
+[data-theme="japandi"] {
+  --bg: #f6f2eb;
+  --surface: #fffdf9;
+  --surface-alt: #f3ede3;
+  --border: rgba(92, 64, 51, 0.12);
+  --border-strong: rgba(92, 64, 51, 0.22);
+  --text: #332720;
+  --text-muted: #78655a;
+  --primary: #5c4033;
+  --primary-hover: #463025;
+  --primary-soft: #efe7dc;
+  --accent: #6b7d65;
+  --accent-soft: #e8eee5;
+  --dock-bg: rgba(255, 251, 245, 0.84);
+  --dock-border: rgba(92, 64, 51, 0.12);
+  --dock-text: #332720;
+  --dock-muted: #78655a;
+  --dock-rail: rgba(92, 64, 51, 0.06);
+  --dock-active-bg: #fffdf9;
+  --dock-active-text: #332720;
+  --dock-icon-bg: rgba(255, 253, 249, 0.82);
+  --dock-icon-hover: #ede4d6;
+  --ambient-bg:
+    radial-gradient(920px 420px at 90% -8%, rgba(217, 179, 130, 0.20), transparent 64%),
+    radial-gradient(720px 360px at 8% 102%, rgba(107, 125, 101, 0.10), transparent 62%),
+    var(--bg);
+}
+[data-theme="japandi"] .kpi-card.hero {
+  background:
+    radial-gradient(280px 140px at 95% 0%, rgba(245, 208, 169, 0.25), transparent 70%),
+    linear-gradient(135deg, #5c4033 0%, #4a3328 60%, #735140 100%);
+  box-shadow: 0 10px 26px -10px rgba(92, 64, 51, 0.42);
+}
+
+/* 3. 鼠尾草青（侘寂自然感） */
+[data-theme="sage"] {
+  --bg: #f0f5f2;
+  --surface: #fcfefd;
+  --surface-alt: #e8f0ec;
+  --border: rgba(35, 76, 67, 0.11);
+  --border-strong: rgba(35, 76, 67, 0.20);
+  --text: #1b2f2a;
+  --text-muted: #5a726b;
+  --primary: #234c43;
+  --primary-hover: #183831;
+  --primary-soft: #e0ece8;
+  --accent: #2c7a7b;
+  --accent-soft: #e2f2f2;
+  --dock-bg: rgba(248, 252, 249, 0.84);
+  --dock-border: rgba(35, 76, 67, 0.11);
+  --dock-text: #1b2f2a;
+  --dock-muted: #5a726b;
+  --dock-rail: rgba(35, 76, 67, 0.06);
+  --dock-active-bg: #ffffff;
+  --dock-active-text: #1b2f2a;
+  --dock-icon-bg: rgba(255, 255, 255, 0.8);
+  --dock-icon-hover: #e1ece7;
+  --ambient-bg:
+    radial-gradient(940px 440px at 88% -8%, rgba(52, 211, 153, 0.13), transparent 64%),
+    radial-gradient(760px 380px at 10% 100%, rgba(45, 212, 191, 0.09), transparent 62%),
+    var(--bg);
+}
+[data-theme="sage"] .kpi-card.hero {
+  background:
+    radial-gradient(280px 140px at 95% 0%, rgba(110, 231, 183, 0.22), transparent 70%),
+    linear-gradient(135deg, #234c43 0%, #1b3d36 60%, #2d6357 100%);
+  box-shadow: 0 10px 26px -10px rgba(35, 76, 67, 0.42);
+}
+
+/* 4. 晴空蔚蓝（海盐极简） */
+[data-theme="sky"] {
+  --bg: #eef4fb;
+  --surface: #ffffff;
+  --surface-alt: #f0f6fd;
+  --border: rgba(26, 77, 143, 0.11);
+  --border-strong: rgba(26, 77, 143, 0.20);
+  --text: #142842;
+  --text-muted: #556e8f;
+  --primary: #1a4d8f;
+  --primary-hover: #133b6e;
+  --primary-soft: #e3eefb;
+  --accent: #0284c7;
+  --accent-soft: #e0f2fe;
+  --dock-bg: rgba(249, 252, 255, 0.84);
+  --dock-border: rgba(26, 77, 143, 0.12);
+  --dock-text: #142842;
+  --dock-muted: #556e8f;
+  --dock-rail: rgba(26, 77, 143, 0.06);
+  --dock-active-bg: #ffffff;
+  --dock-active-text: #1a4d8f;
+  --dock-icon-bg: rgba(255, 255, 255, 0.82);
+  --dock-icon-hover: #e1ecfa;
+  --ambient-bg:
+    radial-gradient(940px 440px at 88% -8%, rgba(56, 189, 248, 0.18), transparent 64%),
+    radial-gradient(760px 380px at 10% -4%, rgba(96, 165, 250, 0.12), transparent 62%),
+    var(--bg);
+}
+[data-theme="sky"] .kpi-card.hero {
+  background:
+    radial-gradient(280px 140px at 95% 0%, rgba(125, 211, 252, 0.30), transparent 70%),
+    linear-gradient(135deg, #1a4d8f 0%, #153e73 60%, #2160b0 100%);
+  box-shadow: 0 10px 26px -10px rgba(26, 77, 143, 0.42);
+}
+
+/* 5. 雾面深海（柔和普鲁士蓝灰缎面顶栏 + 浅色画布） */
+[data-theme="slate"] {
+  --bg: #f2f5f9;
+  --surface: #ffffff;
+  --surface-alt: #f5f8fc;
+  --border: rgba(30, 53, 84, 0.10);
+  --border-strong: rgba(30, 53, 84, 0.18);
+  --text: #162436;
+  --text-muted: #5f7189;
+  --primary: #1e3554;
+  --primary-hover: #162840;
+  --primary-soft: #e6edf5;
+  --dock-bg: linear-gradient(135deg, #213a5a 0%, #2c4a70 100%);
+  --dock-border: rgba(255, 255, 255, 0.14);
+  --dock-text: #f1f5f9;
+  --dock-muted: #cbd5e1;
+  --dock-rail: rgba(255, 255, 255, 0.08);
+  --dock-active-bg: rgba(255, 255, 255, 0.20);
+  --dock-active-text: #ffffff;
+  --dock-icon-bg: rgba(255, 255, 255, 0.10);
+  --dock-icon-hover: rgba(255, 255, 255, 0.20);
+  --ambient-bg:
+    radial-gradient(960px 440px at 88% -8%, rgba(56, 189, 248, 0.10), transparent 64%),
+    var(--bg);
+}
+[data-theme="slate"] .top-dock .dock-house-btn {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #f8fafc;
+}
+[data-theme="slate"] .top-dock .dock-nav-btn { color: #dbeafe; }
+[data-theme="slate"] .top-dock .dock-nav-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.10); }
+[data-theme="slate"] .top-dock .dock-nav-btn.active { border-color: rgba(255, 255, 255, 0.26); color: #fff; }
+[data-theme="slate"] .share-header .dock-icon-btn,
+[data-theme="slate"] .top-dock .dock-icon-btn { color: #e2e8f0; border-color: rgba(255, 255, 255, 0.16); }
+[data-theme="slate"] .share-header .share-badge-pill { background: rgba(125, 211, 252, 0.18); border-color: rgba(125, 211, 252, 0.35); color: #bae6fd; }
+[data-theme="slate"] .share-header .share-visitor-pill { background: rgba(255, 255, 255, 0.14); border-color: rgba(255, 255, 255, 0.2); color: #f8fafc; }
+[data-theme="slate"] .share-header .live-sync-pill { color: #bbf7d0; background: rgba(16, 185, 129, 0.2); border-color: rgba(110, 231, 183, 0.36); }
+[data-theme="slate"] .share-header .live-dot { background: #6ee7b7; }
+[data-theme="slate"] .dock-popover { color: #182230; }
+[data-theme="slate"] .dock-popover .dock-icon-btn { color: #334155; }
+
+/* 6. 暗夜极光（纯正深石墨护眼夜间模式） */
+[data-theme="obsidian"] {
+  --bg: #0f141c;
+  --surface: #171e29;
+  --surface-alt: #1f2836;
+  --border: rgba(226, 232, 240, 0.09);
+  --border-strong: rgba(226, 232, 240, 0.17);
+  --text: #e6edf6;
+  --text-muted: #93a4bc;
+  --primary: #38bdf8;
+  --primary-hover: #7dd3fc;
+  --primary-soft: rgba(56, 189, 248, 0.14);
+  --accent: #2dd4bf;
+  --accent-soft: rgba(45, 212, 191, 0.14);
+  --dock-bg: rgba(20, 27, 38, 0.84);
+  --dock-border: rgba(226, 232, 240, 0.10);
+  --dock-text: #eef4fb;
+  --dock-muted: #93a4bc;
+  --dock-rail: rgba(255, 255, 255, 0.05);
+  --dock-active-bg: rgba(56, 189, 248, 0.18);
+  --dock-active-text: #f8fafc;
+  --dock-icon-bg: rgba(255, 255, 255, 0.06);
+  --dock-icon-hover: rgba(255, 255, 255, 0.12);
+  --ambient-bg:
+    radial-gradient(900px 440px at 85% -10%, rgba(56, 189, 248, 0.12), transparent 64%),
+    radial-gradient(760px 380px at 10% 105%, rgba(99, 102, 241, 0.10), transparent 62%),
+    var(--bg);
+}
+[data-theme="obsidian"] body,
+[data-theme="obsidian"] html { color-scheme: dark; }
+[data-theme="obsidian"] .top-dock .dock-house-btn { background: rgba(255, 255, 255, 0.07); border-color: rgba(255, 255, 255, 0.12); color: #f1f5f9; }
+[data-theme="obsidian"] .dock-popover { background: rgba(22, 30, 42, 0.96); border-color: rgba(226, 232, 240, 0.14); color: #e6edf6; }
+[data-theme="obsidian"] .dock-pop-item { color: #cbd5e1; }
+[data-theme="obsidian"] .dock-pop-item:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+[data-theme="obsidian"] .dock-pop-item.active { background: rgba(56, 189, 248, 0.18); color: #fff; }
+[data-theme="obsidian"] .dock-popover .spend-row,
+[data-theme="obsidian"] .dock-popover .spend-grp-name { color: #cbd5e1; }
+[data-theme="obsidian"] .dock-popover .spend-bar,
+[data-theme="obsidian"] .dock-popover .spend-grp-bar { background: rgba(255, 255, 255, 0.12); }
+[data-theme="obsidian"] .viewer-pop-row { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.08); }
+[data-theme="obsidian"] .device-card,
+[data-theme="obsidian"] .card,
+[data-theme="obsidian"] .modal-box,
+[data-theme="obsidian"] .share-gate-card,
+[data-theme="obsidian"] .accept-file-row { background: var(--surface); border-color: var(--border); color: var(--text); }
+[data-theme="obsidian"] .device-card.card-recent { background: linear-gradient(180deg, rgba(244, 63, 94, 0.16) 0%, #171e29 58px); }
+[data-theme="obsidian"] .device-card.card-accept-pending { background: linear-gradient(180deg, rgba(245, 158, 11, 0.14) 0%, #171e29 58px); }
+[data-theme="obsidian"] .device-card.card-accept-approved { background: linear-gradient(180deg, rgba(34, 197, 94, 0.12) 0%, #171e29 54px); }
+[data-theme="obsidian"] .device-name,
+[data-theme="obsidian"] .page-title,
+[data-theme="obsidian"] h2,
+[data-theme="obsidian"] h3 { color: #f1f5f9 !important; }
+[data-theme="obsidian"] .spec-list { background: #1e2633 !important; border-color: var(--border) !important; }
+[data-theme="obsidian"] .spec-v { color: #e2e8f0; }
+[data-theme="obsidian"] .btn { background: #1f2836; border-color: rgba(226, 232, 240, 0.14); color: #e2e8f0; }
+[data-theme="obsidian"] .btn:hover { background: #273345; border-color: rgba(226, 232, 240, 0.24); }
+[data-theme="obsidian"] .btn-primary { background: #0284c7; border-color: #0284c7; color: #fff; }
+[data-theme="obsidian"] .btn-primary:hover { background: #0369a1; border-color: #0369a1; }
+[data-theme="obsidian"] input,
+[data-theme="obsidian"] select,
+[data-theme="obsidian"] textarea,
+[data-theme="obsidian"] .cn-date-trigger { background: #111722; border-color: rgba(226, 232, 240, 0.14); color: #e6edf6; }
+[data-theme="obsidian"] .chip { background: #1c2432; border-color: rgba(226, 232, 240, 0.12); color: #cbd5e1; }
+[data-theme="obsidian"] .chip.active { background: #0284c7; border-color: #0284c7; color: #fff; }
+[data-theme="obsidian"] .table-wrap th { background: #1d2635; color: #cbd5e1; border-color: var(--border); }
+[data-theme="obsidian"] .table-wrap td { border-color: var(--border); color: #dbe5f1; }
+[data-theme="obsidian"] .sticky-col-right { background: #171e29; }
+[data-theme="obsidian"] .liquid-pill { background: rgba(15, 23, 42, 0.72) !important; border-color: rgba(110, 231, 183, 0.30) !important; }
+[data-theme="obsidian"] .liquid-paid,
+[data-theme="obsidian"] .liquid-pct { color: #6ee7b7 !important; }
+[data-theme="obsidian"] .liquid-sub { color: #cbd5e1 !important; }
+[data-theme="obsidian"] .liquid-pct { background: rgba(15, 23, 42, 0.6) !important; }
+[data-theme="obsidian"] .kpi-card.hero {
+  background:
+    radial-gradient(280px 140px at 95% 0%, rgba(56, 189, 248, 0.22), transparent 70%),
+    linear-gradient(135deg, #1b2d45 0%, #162235 60%, #1d3557 100%);
+  border-color: rgba(56, 189, 248, 0.24);
+}
+[data-theme="obsidian"] .stage-note-callout { background: rgba(255, 255, 255, 0.04); border-color: var(--border); }
+[data-theme="obsidian"] .stage-stagger-label { color: #cbd5e1; }
+[data-theme="obsidian"] .stage-stagger-line { background: rgba(255, 255, 255, 0.14); }
+[data-theme="obsidian"] .live-sync-pill { color: #6ee7b7; background: rgba(16, 185, 129, 0.16); border-color: rgba(110, 231, 183, 0.32); }
+[data-theme="obsidian"] .dock-viewer-badge,
+[data-theme="obsidian"] .dock-pending-badge { box-shadow: 0 0 0 2px #141b26; }
+[data-theme="obsidian"] .share-update-banner { background: linear-gradient(120deg, rgba(244, 63, 94, 0.14), rgba(99, 102, 241, 0.12)); border-color: rgba(244, 63, 94, 0.28); color: #fda4af; }
+[data-theme="obsidian"] .pin-btn { background: #1e2736; border-color: rgba(226, 232, 240, 0.14); color: #94a3b8; }
+
+/* Wire shared dock rules to CSS variables so every theme applies immediately */
+.app-shell.top-nav-shell { background: var(--ambient-bg, var(--bg)); }
+.top-dock { background: var(--dock-bg); border-color: var(--dock-border); }
+.dock-nav { background: var(--dock-rail); }
+.dock-nav-btn { color: var(--dock-muted); }
+.dock-nav-btn.active { background: var(--dock-active-bg); color: var(--dock-active-text); }
+.dock-icon-btn { background: var(--dock-icon-bg); border-color: var(--dock-border); color: var(--dock-text); }
+.dock-icon-btn:hover { background: var(--dock-icon-hover); }
+.chip.active { background: var(--primary); border-color: var(--primary); }

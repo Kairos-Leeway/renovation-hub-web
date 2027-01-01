@@ -8,6 +8,7 @@ import ItemDetailModal from './ItemDetailModal.vue'
 import ItemCollabBar from './ItemCollabBar.vue'
 import AcceptRequestModal from './AcceptRequestModal.vue'
 import StageStepper from './StageStepper.vue'
+import ThemePicker from './ThemePicker.vue'
 
 const props = defineProps({
   token: { type: String, required: true }
@@ -835,24 +836,25 @@ onUnmounted(() => {
 <template>
   <div style="height:100vh; overflow:hidden; background:var(--bg); display:flex; flex-direction:column">
     <!-- 顶部只读栏（云雾磨砂浅色，与甲方顶栏统一视觉） -->
-    <header style="flex-shrink:0; background:rgba(255,255,255,0.82); backdrop-filter:blur(20px) saturate(165%); color:#182230; padding:10px 20px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; border-bottom:1px solid rgba(15,23,42,0.08); box-shadow:0 4px 16px -8px rgba(15,23,42,0.08); z-index:20">
+    <header class="share-header">
       <div style="display:flex; align-items:center; gap:10px">
-        <span style="display:inline-flex; align-items:center; gap:4px; background:#eff6ff; border:1px solid #bfdbfe; color:#1d4ed8; font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px">
+        <span class="share-badge-pill">
           <Lock :size="11" /> 只读分享
         </span>
         <div>
-          <span style="font-size:15px; font-weight:700; color:#182230">{{ data?.houseName || '装修清单' }}</span>
-          <span v-if="data?.title" style="font-size:12.5px; color:#64748b; margin-left:10px">{{ data.title }}</span>
+          <span class="share-header-title">{{ data?.houseName || '装修清单' }}</span>
+          <span v-if="data?.title" class="share-header-sub">{{ data.title }}</span>
         </div>
       </div>
       <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap">
-        <span v-if="!loading && !errorMsg && !isLocked && visitorName" class="badge" style="background:#f1f5f9; border:1px solid rgba(15,23,42,0.08); color:#334155; gap:4px; padding:3px 9px">
+        <span v-if="!loading && !errorMsg && !isLocked && visitorName" class="badge share-visitor-pill">
           <User :size="11" /> {{ visitorName }}
         </span>
         <span v-if="!loading && !errorMsg && !isLocked" class="live-sync-pill" :class="{ 'is-error': pollError }" :title="pollError ? '暂时无法检测更新' : '每 15 秒自动检测最新改动'">
           <span class="live-dot" />
           <span>{{ pollError ? '连接重连中' : '实时同步' }}</span>
         </span>
+        <ThemePicker />
         <template v-if="!loading && !errorMsg && !isLocked">
           <button
             type="button"
