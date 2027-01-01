@@ -83,6 +83,65 @@ export function statusBadgeClass(status) {
   return 'status-pill status-pill-slate'
 }
 
+export const RECENT_DAYS = 3
+const DAY_MS = 24 * 60 * 60 * 1000
+
+export function parseUpdatedAt(val) {
+  if (!val) return 0
+  if (val instanceof Date) return Number.isFinite(val.getTime()) ? val.getTime() : 0
+  const s = String(val).trim().replace(' ', 'T')
+  const ms = Date.parse(s)
+  return Number.isFinite(ms) ? ms : 0
+}
+
+export function isRecentlyUpdated(item, days = RECENT_DAYS) {
+  const ms = parseUpdatedAt(item?.updatedAt)
+  if (!ms) return false
+  const diff = Date.now() - ms
+  return diff >= -60_000 && diff <= days * DAY_MS
+}
+
+export function sortRecentFirst(items, days = RECENT_DAYS) {
+  if (!Array.isArray(items)) return []
+  return items
+    .map((item, idx) => ({
+      item,
+      idx,
+      recent: isRecentlyUpdated(item, days),
+      ms: parseUpdatedAt(item?.updatedAt)
+    }))
+    .sort((a, b) => {
+      if (a.recent !== b.recent) return a.recent ? -1 : 1
+      if (a.recent && b.recent && b.ms !== a.ms) return b.ms - a.ms
+      return a.idx - b.idx
+    })
+    .map(x => x.item)
+}
+
+export function formatDateTime(val) {
+  const ms = parseUpdatedAt(val)
+  if (!ms) return ''
+  const d = new Date(ms)
+  const pad = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+export function formatRelativeTime(val) {
+  const ms = parseUpdatedAt(val)
+  if (!ms) return ''
+  const diff = Math.max(0, Date.now() - ms)
+  const min = Math.floor(diff / 60_000)
+  if (min < 1) return '刚刚'
+  if (min < 60) return `${min} 分钟前`
+  const hr = Math.floor(min / 60)
+  if (hr < 24) return `${hr} 小时前`
+  const day = Math.floor(hr / 24)
+  if (day < 7) return `${day} 天前`
+  const d = new Date(ms)
+  const pad = n => String(n).padStart(2, '0')
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
 export function getColRawValue(col, item, extraObj = null) {
   if (!col || !col.key) return undefined
   if (NATIVE_FIELD_KEYS.has(col.key) && item && item[col.key] !== undefined && item[col.key] !== null && String(item[col.key]).trim() !== '') {

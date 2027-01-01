@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import {
   X, Pencil, Trash2, ExternalLink, FileSpreadsheet, FileText, FileCode,
-  Image as ImageIcon, Paperclip
+  Image as ImageIcon, Paperclip, Clock
 } from 'lucide-vue-next'
 import { fmtMoney, fmtDiff, fileUrl } from '../api.js'
 import {
@@ -12,7 +12,10 @@ import {
   resolveCellHref,
   formatLinkLabel,
   formatExtraValue,
-  statusBadgeClass
+  statusBadgeClass,
+  isRecentlyUpdated,
+  formatDateTime,
+  formatRelativeTime
 } from '../templateUtils.js'
 
 const props = defineProps({
@@ -119,17 +122,28 @@ function displayColValue(col) {
       <div class="modal-box detail-modal-box">
       <div class="modal-head" style="align-items:flex-start; gap:12px">
         <div style="min-width:0; flex:1">
-          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px">
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center">
+            <span v-if="isRecentlyUpdated(item)" class="recent-badge"><span class="recent-dot" /> 近3天更新 · {{ formatRelativeTime(item.updatedAt) }}</span>
             <span v-if="canSee('category') && item.category" class="badge badge-slate">{{ item.category }}</span>
             <span v-if="canSee('location') && item.location" class="badge badge-blue">{{ item.location }}</span>
             <span v-if="showHeaderStatus && item.status" :class="statusBadgeClass(item.status)">{{ item.status }}</span>
           </div>
           <h3 style="font-size:17px; line-height:1.35; color:#0f172a; word-break:break-word">{{ item.name }}</h3>
+          <div v-if="item.updatedAt" class="meta-updated" :class="{ 'is-recent': isRecentlyUpdated(item) }">
+            <Clock :size="11" />
+            <span>最近修改：{{ formatDateTime(item.updatedAt) }}（{{ formatRelativeTime(item.updatedAt) }}）</span>
+          </div>
         </div>
         <button class="btn btn-sm btn-icon" aria-label="关闭" @click="$emit('close')"><X :size="16" /></button>
       </div>
 
       <div class="modal-body" style="display:flex; flex-direction:column; gap:14px">
+        <div v-if="isRecentlyUpdated(item)" class="detail-recent-banner">
+          <span style="display:inline-flex; align-items:center; gap:6px">
+            <span class="recent-dot" /> 此项在最近 3 天内有更新，已在列表中置顶
+          </span>
+          <span class="num small" style="color:#b45309">{{ formatDateTime(item.updatedAt) }}</span>
+        </div>
         <!-- 金额汇总卡 -->
         <div v-if="hasMoneyRow" class="detail-price-grid">
           <div v-if="item.quantity != null" class="detail-price-cell">

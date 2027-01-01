@@ -1,8 +1,8 @@
 <script setup>
 import { ref, computed } from 'vue'
-import { Plus, Search, Pencil, Trash2, LayoutGrid, List, ExternalLink, Settings2, Image as ImageIcon, FileSpreadsheet, FileText, FileCode, Paperclip, Maximize2, Minimize2 } from 'lucide-vue-next'
+import { Plus, Search, Pencil, Trash2, LayoutGrid, List, ExternalLink, Settings2, Image as ImageIcon, FileSpreadsheet, FileText, FileCode, Paperclip, Maximize2, Minimize2, Clock } from 'lucide-vue-next'
 import { fmtMoney, fmtDiff, fileUrl } from '../api.js'
-import { getAllTemplateColumns, getColRawValue, resolveCellHref, formatLinkLabel, parseExtra, formatExtraValue, statusBadgeClass } from '../templateUtils.js'
+import { getAllTemplateColumns, getColRawValue, resolveCellHref, formatLinkLabel, parseExtra, formatExtraValue, statusBadgeClass, isRecentlyUpdated, sortRecentFirst, formatDateTime, formatRelativeTime } from '../templateUtils.js'
 import { useColResize } from '../useColResize.js'
 import ColSettingsPopover from './ColSettingsPopover.vue'
 import ItemDetailModal from './ItemDetailModal.vue'
@@ -114,7 +114,7 @@ const locations = computed(() => {
 })
 
 const filtered = computed(() => {
-  return props.items.filter(it => {
+  const list = props.items.filter(it => {
     if (activeCat.value !== '全部' && it.category !== activeCat.value) return false
     if (activeLoc.value !== '全部' && (it.location || '待定／全屋') !== activeLoc.value) return false
     if (keyword.value.trim()) {
@@ -123,7 +123,10 @@ const filtered = computed(() => {
     }
     return true
   })
+  return sortRecentFirst(list)
 })
+
+const recentCount = computed(() => filtered.value.filter(it => isRecentlyUpdated(it)).length)
 
 const totalEffective = computed(() => filtered.value.reduce((s, it) => s + Number(it.effectiveTotal || 0), 0))
 
@@ -157,8 +160,9 @@ function commitQuickPrice(it) {
     <div class="page-head">
       <div>
         <h1 class="page-title">{{ groupName }}</h1>
-        <p class="page-desc">
-          共 {{ filtered.length }} 项 · 合计 <strong class="num">¥ {{ fmtMoney(totalEffective) }}</strong> · 点击价格可快速修改
+        <p class="page-desc" style="display:flex; align-items:center; flex-wrap:wrap; gap:8px">
+          <span>共 {{ filtered.length }} 项 · 合计 <strong class="num">¥ {{ fmtMoney(totalEffective) }}</strong> · 点击价格可快速修改，点击行/卡片看详情</span>
+          <span v-if="recentCount > 0" class="recent-summary-pill"><span class="recent-dot" /> 近3天更新 {{ recentCount }} 项 · 已置顶</span>
         </p>
       </div>
       <div class="head-actions">
@@ -216,17 +220,21 @@ function commitQuickPrice(it) {
         :key="it.id"
         :data-item-id="it.id"
         class="device-card row-clickable"
-        :class="{ 'locate-highlight': highlightId === it.id }"
+        :class="{ 'locate-highlight': highlightId === it.id, 'card-recent': isRecentlyUpdated(it) }"
         @click="onItemClick($event, it)"
       >
         <div class="device-card-head">
           <div>
             <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap">
+              <span v-if="isRecentlyUpdated(it)" class="recent-badge"><span class="recent-dot" /> 近3天更新</span>
               <span class="badge badge-blue">{{ it.location }}</span>
               <span class="badge badge-slate">{{ it.category }}</span>
               <span :class="statusBadgeClass(it.status)">{{ it.status }}</span>
             </div>
             <div class="device-name">{{ it.name }}</div>
+            <div v-if="it.updatedAt" class="meta-updated" :class="{ 'is-recent': isRecentlyUpdated(it) }" :title="'最近修改：' + formatDateTime(it.updatedAt)">
+              <Clock :size="11" /> {{ formatRelativeTime(it.updatedAt) }} · {{ formatDateTime(it.updatedAt) }}
+            </div>
             <div v-if="it.model" class="small muted">{{ it.model }}</div>
           </div>
           <div class="device-price num" style="cursor:pointer" title="点击快速修改单价" @click="startQuickPrice(it)">
@@ -339,13 +347,19 @@ function commitQuickPrice(it) {
               :key="it.id"
               :data-item-id="it.id"
               class="row-clickable"
-              :class="{ 'locate-highlight': highlightId === it.id }"
+              :class="{ 'locate-highlight': highlightId === it.id, 'row-recent': isRecentlyUpdated(it) }"
               @click="onItemClick($event, it)"
             >
               <td v-if="isColVisible('category')"><span class="badge badge-slate">{{ it.category }}</span></td>
               <td v-if="isColVisible('location')"><span class="badge badge-blue">{{ it.location }}</span></td>
               <td v-if="isColVisible('name')">
-                <div class="bold">{{ it.name }}</div>
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
+                  <span class="bold">{{ it.name }}</span>
+                  <span v-if="isRecentlyUpdated(it)" class="recent-badge"><span class="recent-dot" /> 近3天</span>
+                </div>
+                <div v-if="it.updatedAt" class="meta-updated" :class="{ 'is-recent': isRecentlyUpdated(it) }" :title="'最近修改：' + formatDateTime(it.updatedAt)">
+                  <Clock :size="11" /> {{ formatRelativeTime(it.updatedAt) }}
+                </div>
               </td>
               <td v-if="showAttachCol && isColVisible('attachments')" style="min-width:130px; max-width:240px">
                 <div v-if="it.attachments?.length" style="display:flex; flex-direction:column; gap:4px">
