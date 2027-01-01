@@ -1,6 +1,6 @@
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue'
-import { LayoutDashboard, Sparkles, FileText, X, Settings2, Home, FolderOpen, KeyRound, LogOut, Ticket, LayoutTemplate, Share2, ChevronDown, Check, Menu, Milestone } from 'lucide-vue-next'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { LayoutDashboard, Sparkles, FileText, X, Settings2, Home, FolderOpen, KeyRound, LogOut, Ticket, LayoutTemplate, Share2, ChevronDown, Check, Menu, Milestone, Eye } from 'lucide-vue-next'
 import { resolveMenuIcon } from './menuIcons.js'
 import { api, fmtMoney, getToken, setToken, setOnUnauthorized } from './api.js'
 import { parseExtra, evalColumnFormula } from './templateUtils.js'
@@ -55,6 +55,43 @@ const houseModalVisible = ref(false)
 const stageModalVisible = ref(false)
 const houseMenuOpen = ref(false)
 const spendPopoverOpen = ref(false)
+const viewersPopoverOpen = ref(false)
+const shareViewers = ref({ totalOnline: 0, uniqueOnlineIps: 0, online: [], byLink: {} })
+let viewersHideTimer = null
+let viewersPollTimer = null
+
+function openViewersPopover() {
+  clearTimeout(viewersHideTimer)
+  viewersPopoverOpen.value = true
+  houseMenuOpen.value = false
+  spendPopoverOpen.value = false
+  userMenuOpen.value = false
+  fetchShareViewers()
+}
+function scheduleHideViewersPopover() {
+  clearTimeout(viewersHideTimer)
+  viewersHideTimer = setTimeout(() => {
+    viewersPopoverOpen.value = false
+  }, 200)
+}
+async function fetchShareViewers() {
+  if (!currentUser.value || !activeHouseId.value || shareToken.value) return
+  try {
+    const res = await api.getHouseShareViewers(activeHouseId.value)
+    if (res) shareViewers.value = res
+  } catch {}
+}
+function formatViewerAgo(val) {
+  if (!val) return ''
+  const ms = Date.parse(String(val).replace(' ', 'T'))
+  if (!Number.isFinite(ms)) return ''
+  const sec = Math.max(0, Math.floor((Date.now() - ms) / 1000))
+  if (sec < 5) return '刚刚'
+  if (sec < 60) return `${sec}秒前`
+  const min = Math.floor(sec / 60)
+  if (min < 60) return `${min}分钟前`
+  return `${Math.floor(min / 60)}小时前`
+}
 const userMenuOpen = ref(false)
 const mobileMenuOpen = ref(false)
 const mobileSpendOpen = ref(false)
@@ -305,6 +342,7 @@ async function refreshAll(selectHouseId = null) {
     categories.value = cats
     allItems.value = items
     changeLogs.value = logs
+    fetchShareViewers()
     if (activeTab.value.startsWith('grp:') && !grps.some(g => g.code === activeTab.value.slice(4))) {
       activeTab.value = 'dash'
     }
@@ -461,6 +499,17 @@ onMounted(async () => {
     }
   }
   authReady.value = true
+  viewersPollTimer = setInterval(() => {
+    if (!document.hidden && currentUser.value && !shareToken.value) {
+      fetchShareViewers()
+    }
+  }, 15_000)
+})
+
+onUnmounted(() => {
+  clearInterval(viewersPollTimer)
+  clearTimeout(viewersHideTimer)
+  clearTimeout(spendHideTimer)
 })
 </script>
 
@@ -603,7 +652,71 @@ onMounted(async () => {
           ><Milestone :size="15" /></button>
           <button class="dock-icon-btn" title="管理菜单与顺序" @click="groupModalVisible = true"><Settings2 :size="15" /></button>
           <button class="dock-icon-btn" title="管理视图模板" @click="templateModalVisible = true"><LayoutTemplate :size="15" /></button>
-          <button class="dock-icon-btn" style="color:#7dd3fc" title="只读分享与列权限" @click="shareModalVisible = true"><Share2 :size="15" /></button>
+          <div
+            style="position:relative"
+            @mouseenter="openViewersPopover"
+            @mouseleave="scheduleHideViewersPopover"
+          >
+            <button
+              class="dock-icon-btn dock-share-btn"
+              :class="{ 'has-viewers': shareViewers.totalOnline > 0 }"
+              style="color:#7dd3fc"
+              :title="shareViewers.totalOnline > 0 ? `当前 ${shareViewers.totalOnline} 个在线查看（${shareViewers.uniqueOnlineIps} 个 IP）` : '只读分享与在线查看'"
+              @click="viewersPopoverOpen = false; shareModalVisible = true"
+            >
+              <Share2 :size="15" />
+              <span v-if="shareViewers.totalOnline > 0" class="dock-viewer-badge num">{{ shareViewers.uniqueOnlineIps || shareViewers.totalOnline }}</span>
+            </button>
+
+            <div
+              v-if="viewersPopoverOpen"
+              class="dock-popover"
+              style="right:0; width:310px; padding:12px"
+              @mouseenter="openViewersPopover"
+              @mouseleave="scheduleHideViewersPopover"
+            >
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px">
+                <span style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; color:#fff">
+                  <Eye :size="14" style="color:#4ade80" />
+                  <span>实时查看分享页</span>
+                </span>
+                <span class="small num" :style="{ color: shareViewers.totalOnline > 0 ? '#4ade80' : '#94a3b8', fontWeight: 600 }">
+                  {{ shareViewers.uniqueOnlineIps || 0 }} 个 IP · {{ shareViewers.totalOnline || 0 }} 终端
+                </span>
+              </div>
+
+              <div v-if="!(shareViewers.online || []).length" class="small" style="color:#94a3b8; padding:10px 4px; text-align:center">
+                当前暂无在线查看者
+              </div>
+              <div v-else style="display:flex; flex-direction:column; gap:6px; max-height:220px; overflow-y:auto">
+                <div v-for="v in shareViewers.online" :key="v.id" class="viewer-pop-row">
+                  <span class="viewer-dot" />
+                  <div style="flex:1; min-width:0">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
+                      <strong class="num" style="color:#f8fafc; font-size:12px">{{ v.ip }}</strong>
+                      <span style="color:#94a3b8; font-size:11px">{{ v.device }}</span>
+                    </div>
+                    <div style="color:#cbd5e1; font-size:11px; margin-top:2px; display:flex; justify-content:space-between; gap:6px">
+                      <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap">
+                        {{ v.shareTitle }}<template v-if="v.activeTabName"> · 正在看「{{ v.activeTabName }}」</template>
+                      </span>
+                      <span class="num" style="color:#4ade80; flex-shrink:0">{{ formatViewerAgo(v.lastSeenAt) }}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="dock-pop-divider" style="margin-top:8px"></div>
+              <button
+                type="button"
+                class="dock-pop-item"
+                style="color:#7dd3fc; justify-content:center; font-weight:600"
+                @click="viewersPopoverOpen = false; shareModalVisible = true"
+              >
+                管理分享与查看全部访问日志 →
+              </button>
+            </div>
+          </div>
 
           <div style="position:relative">
             <button

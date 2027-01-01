@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
-import { X, Plus, Trash2, Copy, Share2, Lock, Eye, EyeOff, CheckCircle2, ArrowUp, ArrowDown, RotateCcw } from 'lucide-vue-next'
+import { X, Plus, Trash2, Copy, Share2, Lock, Eye, EyeOff, CheckCircle2, ArrowUp, ArrowDown, RotateCcw, Activity } from 'lucide-vue-next'
 import { api } from '../api.js'
 import { askConfirm } from '../confirm.js'
 
@@ -42,6 +42,36 @@ const saving = ref(false)
 const expandedAckId = ref(null)
 const acksMap = ref({})
 const acksLoadingId = ref(null)
+const expandedViewersId = ref(null)
+const viewersByLink = ref({})
+const viewersDetailMap = ref({})
+const viewersLoadingId = ref(null)
+
+async function loadViewersSummary() {
+  if (!props.houseId) return
+  try {
+    const res = await api.getHouseShareViewers(props.houseId)
+    viewersByLink.value = res?.byLink || {}
+  } catch {}
+}
+
+async function toggleViewers(s) {
+  if (expandedViewersId.value === s.id) {
+    expandedViewersId.value = null
+    return
+  }
+  expandedViewersId.value = s.id
+  expandedAckId.value = null
+  viewersLoadingId.value = s.id
+  try {
+    viewersDetailMap.value = { ...viewersDetailMap.value, [s.id]: await api.getShareViewers(s.id) }
+    await loadViewersSummary()
+  } catch (e) {
+    emit('notify', e.message, 'error')
+  } finally {
+    viewersLoadingId.value = null
+  }
+}
 
 async function toggleAcks(s) {
   if (expandedAckId.value === s.id) {
@@ -49,6 +79,7 @@ async function toggleAcks(s) {
     return
   }
   expandedAckId.value = s.id
+  expandedViewersId.value = null
   acksLoadingId.value = s.id
   try {
     acksMap.value = { ...acksMap.value, [s.id]: await api.listShareAcks(s.id) }
@@ -135,7 +166,8 @@ async function loadShares() {
   if (!props.houseId) return
   loading.value = true
   try {
-    shares.value = await api.listShares(props.houseId)
+    const [list] = await Promise.all([api.listShares(props.houseId), loadViewersSummary()])
+    shares.value = list
   } catch (e) {
     emit('notify', e.message, 'error')
   } finally {
@@ -414,6 +446,9 @@ async function copyLink(token) {
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
               <strong style="font-size:14px">{{ s.title }}</strong>
               <span class="badge" :class="s.enabled ? 'badge-green' : 'badge-slate'">{{ s.enabled ? '启用中' : '已停用' }}</span>
+              <span v-if="(viewersByLink[String(s.id)]?.onlineCount || 0) > 0" class="badge badge-green" style="display:inline-flex; align-items:center; gap:4px">
+                <span class="viewer-dot" style="width:6px; height:6px" /> 在线 {{ viewersByLink[String(s.id)].onlineCount }}
+              </span>
               <span class="small muted">
                 菜单：{{ s.allowGroups?.length ? s.allowGroups.length + ' 个' : '全部' }}（{{ hasDocsPerm(s) ? '含文档' : '不含文档' }}） ·
                 列：{{ s.allowColumns?.length ? s.allowColumns.length + ' 列' : '全部' }} ·
@@ -422,6 +457,9 @@ async function copyLink(token) {
                 <template v-if="s.expiresAt"> · 有效期至 {{ String(s.expiresAt).slice(0, 10) }}</template>
               </span>
               <div style="margin-left:auto; display:flex; gap:6px; flex-wrap:wrap">
+                <button class="btn btn-sm" :class="{ 'btn-primary': expandedViewersId === s.id }" @click="toggleViewers(s)">
+                  <Activity :size="12" /> 访问日志<span v-if="viewersByLink[String(s.id)]?.totalVisitors"> ({{ viewersByLink[String(s.id)].totalVisitors }})</span>
+                </button>
                 <button class="btn btn-sm" :class="{ 'btn-primary': expandedAckId === s.id }" @click="toggleAcks(s)">
                   <CheckCircle2 :size="12" /> 确认记录
                 </button>
@@ -435,6 +473,27 @@ async function copyLink(token) {
             </div>
             <div class="small muted" style="margin-top:6px; word-break:break-all; font-family:monospace">
               {{ shareUrl(s.token) }}
+            </div>
+            <div v-if="expandedViewersId === s.id" class="share-acks-panel">
+              <div v-if="viewersLoadingId === s.id" class="small muted">正在加载访问日志...</div>
+              <div v-else-if="!(viewersDetailMap[s.id]?.recent || []).length" class="small muted">暂无访问记录。</div>
+              <div v-else style="display:flex; flex-direction:column; gap:6px">
+                <div class="small bold" style="color:var(--primary)">
+                  当前在线 {{ viewersDetailMap[s.id].onlineCount || 0 }} 个终端 · 累计访客记录 {{ viewersDetailMap[s.id].recent.length }} 条
+                </div>
+                <div v-for="v in viewersDetailMap[s.id].recent" :key="v.id" class="share-ack-row">
+                  <span v-if="v.online" class="badge badge-green" style="display:inline-flex; align-items:center; gap:4px; font-size:10.5px">
+                    <span class="viewer-dot" style="width:5.5px; height:5.5px" /> 在线
+                  </span>
+                  <span v-else class="badge badge-slate" style="font-size:10.5px">离线</span>
+                  <strong class="num small" style="color:#0f172a">{{ v.ip }}</strong>
+                  <span class="small muted">{{ v.device }}</span>
+                  <span v-if="v.activeTabName" class="badge badge-blue" style="font-size:10px">{{ v.activeTabName }}</span>
+                  <span class="small muted num" style="margin-left:auto">
+                    访问 {{ v.viewCount }} 次 · 最近 {{ String(v.lastSeenAt || '').replace('T', ' ').slice(5, 19) }}
+                  </span>
+                </div>
+              </div>
             </div>
             <div v-if="expandedAckId === s.id" class="share-acks-panel">
               <div v-if="acksLoadingId === s.id" class="small muted">正在加载确认记录...</div>

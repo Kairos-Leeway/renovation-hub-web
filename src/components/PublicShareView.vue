@@ -279,7 +279,8 @@ async function ackItem(it, statusKey, checkedArg = undefined) {
     if (checked) {
       liveChanges.value = liveChanges.value.filter(c => c.itemId !== it.id)
     }
-    api.getPublicShareVersion(props.token).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
+    // 同步一次最新版本避免下次轮询重复触发
+    api.getPublicShareVersion(props.token, activeCode.value).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
   } catch (e) {
     showShareToast(e.message || '标记失败')
   } finally {
@@ -298,7 +299,8 @@ async function unackItem(it) {
       data.value = { ...data.value, itemAcks: nextAcks }
     }
     showShareToast(`已清空「${it.name}」的状态标记`)
-    api.getPublicShareVersion(props.token).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
+    // 同步一次最新版本避免下次轮询重复触发
+    api.getPublicShareVersion(props.token, activeCode.value).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
   } catch (e) {
     showShareToast(e.message || '清空失败')
   } finally {
@@ -340,7 +342,7 @@ async function silentReloadShare(triggerDiff = true) {
   refreshing.value = true
   try {
     const prev = data.value
-    const res = await api.getPublicShare(props.token)
+    const res = await api.getPublicShare(props.token, activeCode.value)
     data.value = res
     lastVersion = res.version || ''
     lastCheckedAt.value = new Date()
@@ -374,7 +376,7 @@ async function silentReloadShare(triggerDiff = true) {
 async function checkShareVersion() {
   if (document.hidden || !data.value || refreshing.value) return
   try {
-    const res = await api.getPublicShareVersion(props.token)
+    const res = await api.getPublicShareVersion(props.token, activeCode.value)
     lastCheckedAt.value = new Date()
     pollError.value = false
     if (res?.version && res.version !== lastVersion) {
@@ -555,7 +557,7 @@ function attType(att) {
 onMounted(async () => {
   loading.value = true
   try {
-    const res = await api.getPublicShare(props.token)
+    const res = await api.getPublicShare(props.token, activeCode.value)
     data.value = res
     lastVersion = res.version || ''
     lastCheckedAt.value = new Date()
@@ -684,13 +686,12 @@ onUnmounted(() => {
         </button>
       </div>
 
-      <!-- 只读装修阶段进度条 -->
+      <!-- 装修进度时间轴（与甲方统一视觉，完整体现各阶段备注） -->
       <StageStepper
         v-if="data?.stages?.length"
         :stages="data.stages"
         :current-stage="data.currentStage || ''"
         :readonly="true"
-        :compact="true"
       />
 
       <!-- 菜单标签 + 搜索 + 视图切换 -->

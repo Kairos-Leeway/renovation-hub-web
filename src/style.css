@@ -2389,8 +2389,8 @@ tr.row-recent:hover {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  min-width: 680px;
-  gap: 4px;
+  min-width: 760px;
+  gap: 2px;
 }
 .stage-line {
   position: absolute;
@@ -2412,11 +2412,11 @@ tr.row-recent:hover {
 .stage-step {
   position: relative;
   z-index: 1;
-  flex: 1;
-  min-width: 58px;
+  flex: 1 1 0;
+  min-width: 0;
   border: none;
   background: transparent;
-  padding: 0 2px;
+  padding: 0 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2915,4 +2915,88 @@ tr.row-recent:hover {
   align-items: flex-start;
   background: #f8fafc;
   border-color: var(--border);
+}
+
+/* 阶段时间轴备注与点击查看详情 */
+.stage-card.is-collapsed {
+  padding: 9px 14px;
+}
+.stage-node-desc {
+  font-size: 10px;
+  line-height: 1.25;
+  color: #94a3b8;
+  width: 100%;
+  max-width: 100%;
+  padding: 0 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+.stage-step.is-current .stage-node-desc {
+  color: #3b82f6;
+  font-weight: 500;
+}
+.stage-step.is-done .stage-node-desc {
+  color: #0f766e;
+  opacity: 0.78;
+}
+.stage-step.is-inspected .stage-node {
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.28);
+  border-color: #2563eb;
+}
+.stage-note-callout {
+  margin-top: 9px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: rgba(241, 245, 249, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  font-size: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+/* 顶栏实时查看人数徽章与悬浮列表 */
+.dock-share-btn {
+  position: relative;
+}
+.dock-share-btn.has-viewers {
+  border-color: rgba(74, 222, 128, 0.48);
+  background: rgba(34, 197, 94, 0.14);
+}
+.dock-viewer-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #16a34a;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px #0f172a;
+}
+.viewer-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22c55e;
+  flex-shrink: 0;
+  animation: livePulse 2s ease-in-out infinite;
+}
+.viewer-pop-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
