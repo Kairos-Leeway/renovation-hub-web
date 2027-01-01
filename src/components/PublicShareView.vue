@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { Lock, Image as ImageIcon, ExternalLink, Search, LayoutGrid, List, FileSpreadsheet, FileText, FileCode, Paperclip, Clock } from 'lucide-vue-next'
+import { Lock, Image as ImageIcon, ExternalLink, Search, LayoutGrid, List, FileSpreadsheet, FileText, FileCode, Paperclip, Clock, X } from 'lucide-vue-next'
 import { api, fmtMoney, fmtDiff } from '../api.js'
 import { getListColumns, getColRawValue, isNativeFieldKey, resolveCellHref, formatLinkLabel, formatExtraValue, statusBadgeClass, isRecentlyUpdated, sortRecentFirst, formatDateTime, formatRelativeTime } from '../templateUtils.js'
 import Lightbox from './Lightbox.vue'
@@ -20,6 +20,7 @@ const userToggledView = ref(false)
 const keyword = ref('')
 const previewImg = ref(null)
 const detailItem = ref(null)
+const showUpdateNotice = ref(true)
 
 function onRowClick(e, it) {
   if (e.target.closest('button, a, input, select, textarea, .col-resize-handle')) return
@@ -108,6 +109,26 @@ const groupCountMap = computed(() => {
   return map
 })
 
+const groupRecentMap = computed(() => {
+  const map = {}
+  for (const it of (data.value?.items || [])) {
+    if (isRecentlyUpdated(it)) {
+      map[it.itemGroup] = (map[it.itemGroup] || 0) + 1
+    }
+  }
+  return map
+})
+
+const updatedGroups = computed(() =>
+  groups.value
+    .map(g => ({ code: g.code, name: g.name, count: groupRecentMap.value[g.code] || 0 }))
+    .filter(g => g.count > 0)
+)
+
+const totalRecentCount = computed(() =>
+  updatedGroups.value.reduce((s, g) => s + g.count, 0)
+)
+
 const summaryStats = computed(() => {
   let total = 0
   let paid = 0
@@ -188,6 +209,33 @@ onMounted(async () => {
     </div>
 
     <main v-else style="width:100%; max-width:100%; margin:0; padding:12px 18px 16px; flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden">
+      <!-- 进入分享页时的近期更新提醒 -->
+      <div v-if="showUpdateNotice && totalRecentCount > 0" class="share-update-banner">
+        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0">
+          <span class="recent-dot" />
+          <strong>最近有更新</strong>
+          <span>近 7 天共 <strong>{{ totalRecentCount }}</strong> 项变动：</span>
+          <button
+            v-for="ug in updatedGroups"
+            :key="ug.code"
+            type="button"
+            class="share-update-chip"
+            @click="activeCode = ug.code"
+          >
+            {{ ug.name }} {{ ug.count }} 项
+          </button>
+        </div>
+        <button
+          type="button"
+          class="btn btn-sm btn-icon"
+          aria-label="关闭提醒"
+          style="background:rgba(255,255,255,0.65); border:1px solid #fcd34d; color:#92400e"
+          @click="showUpdateNotice = false"
+        >
+          <X :size="14" />
+        </button>
+      </div>
+
       <!-- 菜单标签 + 搜索 + 视图切换 -->
       <div style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:10px">
         <div class="chips">
@@ -196,11 +244,14 @@ onMounted(async () => {
             :key="g.code"
             class="chip"
             :class="{ active: activeGroup?.code === g.code }"
-            style="padding:5px 12px; font-size:13px"
+            style="padding:5px 12px; font-size:13px; display:inline-flex; align-items:center"
             @click="activeCode = g.code"
           >
-            {{ g.name }}
+            <span>{{ g.name }}</span>
             <span style="opacity:0.75; margin-left:3px; font-size:11.5px">({{ groupCountMap[g.code] || 0 }})</span>
+            <span v-if="groupRecentMap[g.code]" class="tab-update-badge" :title="`近 7 天有 ${groupRecentMap[g.code]} 项更新`">
+              {{ groupRecentMap[g.code] }}
+            </span>
           </button>
         </div>
 
@@ -241,7 +292,7 @@ onMounted(async () => {
           <strong class="num" style="color:#d97706">¥ {{ fmtMoney(summaryStats.remaining) }}</strong>
         </div>
         <div v-if="recentCount > 0" class="recent-summary-pill">
-          <span class="recent-dot" /> 近3天更新 {{ recentCount }} 项 · 已置顶
+          <span class="recent-dot" /> 近7天更新 {{ recentCount }} 项
         </div>
       </div>
 
@@ -252,7 +303,7 @@ onMounted(async () => {
           <div class="device-card-head">
             <div style="min-width:0; flex:1">
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px">
-                <span v-if="isRecentlyUpdated(it)" class="recent-badge"><span class="recent-dot" /> 近3天更新</span>
+                <span v-if="isRecentlyUpdated(it)" class="recent-badge"><span class="recent-dot" /> 近7天更新</span>
                 <span v-if="canSee('location') && it.location" class="badge badge-blue">{{ it.location }}</span>
                 <span v-if="canSee('category') && it.category" class="badge badge-slate">{{ it.category }}</span>
                 <span v-if="showCardStatus && it.status" :class="statusBadgeClass(it.status)">{{ it.status }}</span>
@@ -348,7 +399,7 @@ onMounted(async () => {
                 <td style="min-width:190px; max-width:280px; line-height:1.45">
                   <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
                     <span style="font-weight:600; color:#0f172a">{{ it.name }}</span>
-                    <span v-if="isRecentlyUpdated(it)" class="recent-badge"><span class="recent-dot" /> 近3天</span>
+                    <span v-if="isRecentlyUpdated(it)" class="recent-badge"><span class="recent-dot" /> 近7天</span>
                   </div>
                   <div v-if="it.updatedAt" class="meta-updated" :class="{ 'is-recent': isRecentlyUpdated(it) }" :title="'最近修改：' + formatDateTime(it.updatedAt)">
                     <Clock :size="11" /> {{ formatRelativeTime(it.updatedAt) }}
@@ -423,6 +474,7 @@ onMounted(async () => {
       :item="detailItem"
       :template="activeTemplate"
       :readonly="true"
+      :show-recent="true"
       :allow-columns="data?.allowColumns || []"
       @close="detailItem = null"
       @preview="att => previewImg = att"

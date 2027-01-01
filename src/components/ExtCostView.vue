@@ -1,8 +1,8 @@
 <script setup>
 import { ref, computed } from 'vue'
-import { Plus, Search, Pencil, Trash2, Image as ImageIcon, Settings2, FileSpreadsheet, FileText, FileCode, Paperclip, ExternalLink, Maximize2, Minimize2, Clock } from 'lucide-vue-next'
+import { Plus, Search, Pencil, Trash2, Image as ImageIcon, Settings2, FileSpreadsheet, FileText, FileCode, Paperclip, ExternalLink, Maximize2, Minimize2 } from 'lucide-vue-next'
 import { fmtMoney, fmtDiff, fileUrl } from '../api.js'
-import { getAllTemplateColumns, getColRawValue, resolveCellHref, formatLinkLabel, parseExtra, formatExtraValue, statusBadgeClass, isRecentlyUpdated, sortRecentFirst, formatDateTime, formatRelativeTime } from '../templateUtils.js'
+import { getAllTemplateColumns, getColRawValue, resolveCellHref, formatLinkLabel, parseExtra, formatExtraValue, statusBadgeClass } from '../templateUtils.js'
 import { useColResize } from '../useColResize.js'
 import ColSettingsPopover from './ColSettingsPopover.vue'
 import ItemDetailModal from './ItemDetailModal.vue'
@@ -92,7 +92,7 @@ const quickEditField = ref('unitPrice')
 const quickEditVal = ref('')
 
 const filtered = computed(() => {
-  const list = props.items.filter(it => {
+  return props.items.filter(it => {
     if (activeCat.value !== '全部' && it.category !== activeCat.value) return false
     if (keyword.value.trim()) {
       const kw = keyword.value.trim().toLowerCase()
@@ -100,10 +100,7 @@ const filtered = computed(() => {
     }
     return true
   })
-  return sortRecentFirst(list)
 })
-
-const recentCount = computed(() => filtered.value.filter(it => isRecentlyUpdated(it)).length)
 
 const totalEffective = computed(() => filtered.value.reduce((s, it) => s + Number(it.effectiveTotal || 0), 0))
 const totalPaid = computed(() => filtered.value.reduce((s, it) => s + Number(it.paidAmount || 0), 0))
@@ -145,9 +142,8 @@ function commitQuickEdit(it) {
     <div class="page-head">
       <div>
         <h1 class="page-title">{{ groupName }}</h1>
-        <p class="page-desc" style="display:flex; align-items:center; flex-wrap:wrap; gap:8px">
-          <span>当前合计 <strong class="num">¥ {{ fmtMoney(totalEffective) }}</strong> · 已付 <strong class="num">¥ {{ fmtMoney(totalPaid) }}</strong>（分段付款未结清不影响总价）· 点价格可直接改，点行看详情</span>
-          <span v-if="recentCount > 0" class="recent-summary-pill"><span class="recent-dot" /> 近3天更新 {{ recentCount }} 项 · 已置顶</span>
+        <p class="page-desc">
+          当前合计 <strong class="num">¥ {{ fmtMoney(totalEffective) }}</strong> · 已付 <strong class="num">¥ {{ fmtMoney(totalPaid) }}</strong>（分段付款未结清不影响总价）· 点价格可直接改，点行看详情
         </p>
       </div>
       <div class="head-actions">
@@ -229,19 +225,13 @@ function commitQuickEdit(it) {
               :key="it.id"
               :data-item-id="it.id"
               class="row-clickable"
-              :class="{ 'locate-highlight': highlightId === it.id, 'row-recent': isRecentlyUpdated(it) }"
+              :class="{ 'locate-highlight': highlightId === it.id }"
               @click="onRowClick($event, it)"
             >
               <td v-if="isColVisible('category')"><span class="badge badge-slate">{{ it.category }}</span></td>
               <td v-if="isColVisible('location')" class="muted">{{ it.location }}</td>
               <td v-if="isColVisible('name')">
-                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
-                  <span class="bold">{{ it.name }}</span>
-                  <span v-if="isRecentlyUpdated(it)" class="recent-badge"><span class="recent-dot" /> 近3天</span>
-                </div>
-                <div v-if="it.updatedAt" class="meta-updated" :class="{ 'is-recent': isRecentlyUpdated(it) }" :title="'最近修改：' + formatDateTime(it.updatedAt)">
-                  <Clock :size="11" /> {{ formatRelativeTime(it.updatedAt) }}
-                </div>
+                <div class="bold">{{ it.name }}</div>
               </td>
               <td v-if="showAttachCol && isColVisible('attachments')" style="min-width:140px; max-width:260px">
                 <div v-if="it.attachments && it.attachments.length" style="display:flex; flex-direction:column; gap:4px">

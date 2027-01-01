@@ -83,7 +83,7 @@ export function statusBadgeClass(status) {
   return 'status-pill status-pill-slate'
 }
 
-export const RECENT_DAYS = 3
+export const RECENT_DAYS = 7
 const DAY_MS = 24 * 60 * 60 * 1000
 
 export function parseUpdatedAt(val) {
