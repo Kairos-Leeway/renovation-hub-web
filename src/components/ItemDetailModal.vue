@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import {
   X, Pencil, Trash2, ExternalLink, FileSpreadsheet, FileText, FileCode,
-  Image as ImageIcon, Paperclip, Clock
+  Image as ImageIcon, Paperclip, Clock, Check, Undo2
 } from 'lucide-vue-next'
 import { fmtMoney, fmtDiff, fileUrl } from '../api.js'
 import {
@@ -25,10 +25,16 @@ const props = defineProps({
   readonly: { type: Boolean, default: false },
   showRecent: { type: Boolean, default: false },
   recentDays: { type: Number, default: 7 },
-  allowColumns: { type: Array, default: () => [] }
+  allowColumns: { type: Array, default: () => [] },
+  allowAck: { type: Boolean, default: false },
+  ackInfo: { type: Object, default: null }
 })
 
-const emit = defineEmits(['close', 'edit', 'delete', 'preview'])
+const emit = defineEmits(['close', 'edit', 'delete', 'preview', 'ack', 'unack'])
+
+const isItemWithinRecent = computed(() => props.showRecent && isRecentlyUpdated(props.item, props.recentDays))
+const isAckValid = computed(() => Boolean(props.ackInfo && !props.ackInfo.isStale))
+const isPendingRecent = computed(() => isItemWithinRecent.value && !isAckValid.value)
 
 const allowSet = computed(() => new Set(props.allowColumns || []))
 const allAllowed = computed(() => !props.allowColumns?.length)
@@ -125,7 +131,8 @@ function displayColValue(col) {
       <div class="modal-head" style="align-items:flex-start; gap:12px">
         <div style="min-width:0; flex:1">
           <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center">
-            <span v-if="showRecent && isRecentlyUpdated(item, recentDays)" class="recent-badge"><span class="recent-dot" /> 近{{ recentDays }}天更新 · {{ formatRelativeTime(item.updatedAt) }}</span>
+            <span v-if="isPendingRecent" class="recent-badge"><span class="recent-dot" /> 近{{ recentDays }}天更新 · {{ formatRelativeTime(item.updatedAt) }}</span>
+            <span v-else-if="allowAck && isAckValid" class="ack-done-pill"><Check :size="11" /> {{ ackInfo.label }}</span>
             <span v-if="canSee('category') && item.category" class="badge badge-slate">{{ item.category }}</span>
             <span v-if="canSee('location') && item.location" class="badge badge-blue">{{ item.location }}</span>
             <span v-if="showHeaderStatus && item.status" :class="statusBadgeClass(item.status)">{{ item.status }}</span>
@@ -140,11 +147,29 @@ function displayColValue(col) {
       </div>
 
       <div class="modal-body" style="display:flex; flex-direction:column; gap:14px">
-        <div v-if="showRecent && isRecentlyUpdated(item, recentDays)" class="detail-recent-banner">
+        <div v-if="isPendingRecent" class="detail-recent-banner">
+          <div style="display:flex; align-items:center; justify-content:space-between; width:100%; flex-wrap:wrap; gap:6px">
+            <span style="display:inline-flex; align-items:center; gap:6px">
+              <span class="recent-dot" />
+              {{ ackInfo?.isStale ? `此项有新修改（上次「${ackInfo.label}」已失效）` : `此项在最近 ${recentDays} 天内有更新` }}
+            </span>
+            <span class="num small" style="color:#334155">{{ formatDateTime(item.updatedAt) }}</span>
+          </div>
+          <div v-if="allowAck" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px; width:100%; align-items:center">
+            <span class="small muted" style="font-weight:500">标记处理状态（不再置顶）：</span>
+            <button type="button" class="ack-btn" @click="$emit('ack', item, 'SEEN')">已查看</button>
+            <button type="button" class="ack-btn is-confirm" @click="$emit('ack', item, 'CONFIRMED')">已确认</button>
+            <button type="button" class="ack-btn is-done" @click="$emit('ack', item, 'DONE')">已实施</button>
+          </div>
+        </div>
+        <div v-else-if="allowAck && isAckValid" class="detail-ack-banner">
           <span style="display:inline-flex; align-items:center; gap:6px">
-            <span class="recent-dot" /> 此项在最近 {{ recentDays }} 天内有更新
+            <Check :size="14" /> 已标记为 <strong>{{ ackInfo.label }}</strong>
+            <span class="small muted">（{{ formatDateTime(ackInfo.ackedAt) }}）</span>
           </span>
-          <span class="num small" style="color:#334155">{{ formatDateTime(item.updatedAt) }}</span>
+          <button type="button" class="ack-undo-btn" @click="$emit('unack', item)">
+            <Undo2 :size="12" /> 撤回提醒
+          </button>
         </div>
         <!-- 金额汇总卡 -->
         <div v-if="hasMoneyRow" class="detail-price-grid">

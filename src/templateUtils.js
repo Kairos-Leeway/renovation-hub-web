@@ -102,14 +102,15 @@ export function isRecentlyUpdated(item, days = RECENT_DAYS) {
   return diff >= -60_000 && diff <= days * DAY_MS
 }
 
-export function sortRecentFirst(items, days = RECENT_DAYS) {
+export function sortRecentFirst(items, days = RECENT_DAYS, isRecentFn = null) {
   if (!Array.isArray(items)) return []
   if (!days || days <= 0) return items
+  const check = typeof isRecentFn === 'function' ? isRecentFn : (it => isRecentlyUpdated(it, days))
   return items
     .map((item, idx) => ({
       item,
       idx,
-      recent: isRecentlyUpdated(item, days),
+      recent: Boolean(check(item)),
       ms: parseUpdatedAt(item?.updatedAt)
     }))
     .sort((a, b) => {

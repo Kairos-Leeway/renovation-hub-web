@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
-import { X, Plus, Trash2, Copy, Share2, Lock, Eye, EyeOff } from 'lucide-vue-next'
+import { X, Plus, Trash2, Copy, Share2, Lock, Eye, EyeOff, CheckCircle2 } from 'lucide-vue-next'
 import { api } from '../api.js'
 import { askConfirm } from '../confirm.js'
 
@@ -39,6 +39,25 @@ const loading = ref(false)
 const showForm = ref(false)
 const editingId = ref(null)
 const saving = ref(false)
+const expandedAckId = ref(null)
+const acksMap = ref({})
+const acksLoadingId = ref(null)
+
+async function toggleAcks(s) {
+  if (expandedAckId.value === s.id) {
+    expandedAckId.value = null
+    return
+  }
+  expandedAckId.value = s.id
+  acksLoadingId.value = s.id
+  try {
+    acksMap.value = { ...acksMap.value, [s.id]: await api.listShareAcks(s.id) }
+  } catch (e) {
+    emit('notify', e.message, 'error')
+  } finally {
+    acksLoadingId.value = null
+  }
+}
 
 const formTitle = ref('')
 const formExpireDays = ref(0)
@@ -325,7 +344,10 @@ async function copyLink(token) {
                 <span v-else>更新提醒：关闭</span>
                 <template v-if="s.expiresAt"> · 有效期至 {{ String(s.expiresAt).slice(0, 10) }}</template>
               </span>
-              <div style="margin-left:auto; display:flex; gap:6px">
+              <div style="margin-left:auto; display:flex; gap:6px; flex-wrap:wrap">
+                <button class="btn btn-sm" :class="{ 'btn-primary': expandedAckId === s.id }" @click="toggleAcks(s)">
+                  <CheckCircle2 :size="12" /> 确认记录
+                </button>
                 <button class="btn btn-sm btn-primary" @click="copyLink(s.token)"><Copy :size="12" /> 复制链接</button>
                 <button class="btn btn-sm" @click="startEdit(s)">改权限</button>
                 <button class="btn btn-sm btn-icon" :title="s.enabled ? '停用' : '启用'" @click="toggleEnabled(s)">
@@ -336,6 +358,20 @@ async function copyLink(token) {
             </div>
             <div class="small muted" style="margin-top:6px; word-break:break-all; font-family:monospace">
               {{ shareUrl(s.token) }}
+            </div>
+            <div v-if="expandedAckId === s.id" class="share-acks-panel">
+              <div v-if="acksLoadingId === s.id" class="small muted">正在加载确认记录...</div>
+              <div v-else-if="!(acksMap[s.id] || []).length" class="small muted">对方暂未标记任何「已查看 / 已确认 / 已实施」。</div>
+              <div v-else style="display:flex; flex-direction:column; gap:5px">
+                <div v-for="a in acksMap[s.id]" :key="a.itemId" class="share-ack-row">
+                  <span class="badge" :class="a.isStale ? 'badge-amber' : (a.status === 'DONE' ? 'badge-green' : (a.status === 'CONFIRMED' ? 'badge-blue' : 'badge-slate'))">
+                    {{ a.label }}
+                  </span>
+                  <span class="small bold" style="color:#0f172a">{{ a.itemGroupName }} · {{ a.itemName }}</span>
+                  <span v-if="a.isStale" class="badge badge-amber" style="font-size:10px">此后又有新修改</span>
+                  <span class="small muted num" style="margin-left:auto">{{ String(a.ackedAt || '').replace('T', ' ').slice(0, 16) }}</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>

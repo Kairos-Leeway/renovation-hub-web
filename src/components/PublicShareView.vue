@@ -1,6 +1,6 @@
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue'
-import { Lock, Image as ImageIcon, ExternalLink, Search, LayoutGrid, List, FileSpreadsheet, FileText, FileCode, Paperclip, Clock, X, FolderOpen, Eye, Download, Navigation, Link2 } from 'lucide-vue-next'
+import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { Lock, Image as ImageIcon, ExternalLink, Search, LayoutGrid, List, FileSpreadsheet, FileText, FileCode, Paperclip, Clock, X, FolderOpen, Eye, Download, Navigation, Link2, Check, Undo2, RefreshCw, BellRing } from 'lucide-vue-next'
 import { api, fmtMoney, fmtDiff, fileUrl, downloadUrl } from '../api.js'
 import { getListColumns, getColRawValue, isNativeFieldKey, resolveCellHref, formatLinkLabel, formatExtraValue, statusBadgeClass, isRecentlyUpdated, sortRecentFirst, formatDateTime, formatRelativeTime, RECENT_DAYS } from '../templateUtils.js'
 import Lightbox from './Lightbox.vue'
@@ -144,7 +144,168 @@ const recentDays = computed(() => {
   const n = data.value?.recentDays
   return typeof n === 'number' && Number.isFinite(n) ? n : RECENT_DAYS
 })
-const isItemRecent = (it) => isRecentlyUpdated(it, recentDays.value)
+const itemAck = (it) => (it ? (data.value?.itemAcks?.[String(it.id)] || null) : null)
+const isItemAcked = (it) => {
+  const a = itemAck(it)
+  return Boolean(a && !a.isStale)
+}
+const isItemRecent = (it) => isRecentlyUpdated(it, recentDays.value) && !isItemAcked(it)
+
+const ackPendingId = ref(null)
+const liveChanges = ref([])
+const lastCheckedAt = ref(null)
+const refreshing = ref(false)
+const pollError = ref(false)
+const shareToast = ref('')
+let shareToastTimer = null
+let lastVersion = ''
+let pollTimer = null
+let baseDocTitle = document.title
+const POLL_INTERVAL_MS = 15_000
+
+function showShareToast(msg) {
+  shareToast.value = msg
+  clearTimeout(shareToastTimer)
+  shareToastTimer = setTimeout(() => { shareToast.value = '' }, 2600)
+}
+
+async function ackItem(it, status = 'SEEN') {
+  if (!it?.id || ackPendingId.value === it.id) return
+  ackPendingId.value = it.id
+  try {
+    const res = await api.ackPublicShareItem(props.token, { itemId: it.id, status })
+    if (data.value) {
+      data.value = {
+        ...data.value,
+        itemAcks: { ...(data.value.itemAcks || {}), [String(it.id)]: res }
+      }
+    }
+    showShareToast(`已标记「${it.name}」为${res.label}，不再置顶提醒`)
+    // 移除实时变动条里对应的项
+    liveChanges.value = liveChanges.value.filter(c => c.itemId !== it.id)
+    // 同步一次最新版本避免下次轮询重复触发
+    api.getPublicShareVersion(props.token).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
+  } catch (e) {
+    showShareToast(e.message || '标记失败')
+  } finally {
+    ackPendingId.value = null
+  }
+}
+
+async function unackItem(it) {
+  if (!it?.id || ackPendingId.value === it.id) return
+  ackPendingId.value = it.id
+  try {
+    await api.unackPublicShareItem(props.token, it.id)
+    if (data.value && data.value.itemAcks) {
+      const nextAcks = { ...data.value.itemAcks }
+      delete nextAcks[String(it.id)]
+      data.value = { ...data.value, itemAcks: nextAcks }
+    }
+    showShareToast(`已撤回「${it.name}」的确认状态`)
+    api.getPublicShareVersion(props.token).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
+  } catch (e) {
+    showShareToast(e.message || '撤回失败')
+  } finally {
+    ackPendingId.value = null
+  }
+}
+
+function diffShareSnapshots(prev, next) {
+  if (!prev || !next) return []
+  const changes = []
+  const groupName = (code) => (next.groups || prev.groups || []).find(g => g.code === code)?.name || ''
+  const prevMap = new Map((prev.items || []).map(i => [i.id, i]))
+  const nextMap = new Map((next.items || []).map(i => [i.id, i]))
+  for (const [id, nIt] of nextMap) {
+    const pIt = prevMap.get(id)
+    if (!pIt) {
+      changes.push({ key: `add-${id}`, type: 'add', itemId: id, itemGroup: nIt.itemGroup, text: `新增「${nIt.name}」`, groupName: groupName(nIt.itemGroup) })
+    } else if (pIt.updatedAt !== nIt.updatedAt || JSON.stringify(pIt) !== JSON.stringify(nIt)) {
+      changes.push({ key: `upd-${id}-${nIt.updatedAt || ''}`, type: 'update', itemId: id, itemGroup: nIt.itemGroup, text: `修改「${nIt.name}」`, groupName: groupName(nIt.itemGroup) })
+    }
+  }
+  for (const [id, pIt] of prevMap) {
+    if (!nextMap.has(id)) {
+      changes.push({ key: `del-${id}`, type: 'delete', itemId: null, itemGroup: null, text: `移除「${pIt.name}」`, groupName: groupName(pIt.itemGroup) })
+    }
+  }
+  if (prev.currentStage !== next.currentStage) {
+    const stName = (next.stages || []).find(s => s.key === next.currentStage || s.name === next.currentStage)?.name || next.currentStage || '未开始'
+    changes.push({ key: `stage-${next.currentStage}`, type: 'stage', itemId: null, itemGroup: null, text: `装修阶段变更为「${stName}」`, groupName: '进度' })
+  }
+  if ((prev.docs || []).length !== (next.docs || []).length) {
+    changes.push({ key: `docs-${(next.docs || []).length}`, type: 'doc', itemId: null, itemGroup: DOCS_TAB_CODE, text: `文档与图纸有变动（现 ${(next.docs || []).length} 项）`, groupName: '文档与图纸' })
+  }
+  return changes.slice(0, 6)
+}
+
+async function silentReloadShare(triggerDiff = true) {
+  if (refreshing.value) return
+  refreshing.value = true
+  try {
+    const prev = data.value
+    const res = await api.getPublicShare(props.token)
+    data.value = res
+    lastVersion = res.version || ''
+    lastCheckedAt.value = new Date()
+    pollError.value = false
+    if (res.houseName) {
+      baseDocTitle = `${res.houseName} · 只读分享`
+    }
+    if (triggerDiff && prev) {
+      const diffs = diffShareSnapshots(prev, res)
+      if (diffs.length) {
+        liveChanges.value = diffs
+        showUpdateNotice.value = true
+        if (document.hidden) {
+          document.title = `(有新更新) ${baseDocTitle}`
+        }
+        showShareToast(`检测到 ${diffs.length} 处最新修改，已自动刷新`)
+      }
+    }
+    // 保持当前选中详情弹窗与最新数据同步
+    if (detailItem.value) {
+      const updatedDetail = (res.items || []).find(i => i.id === detailItem.value.id)
+      if (updatedDetail) detailItem.value = updatedDetail
+    }
+  } catch {
+    pollError.value = true
+  } finally {
+    refreshing.value = false
+  }
+}
+
+async function checkShareVersion() {
+  if (document.hidden || !data.value || refreshing.value) return
+  try {
+    const res = await api.getPublicShareVersion(props.token)
+    lastCheckedAt.value = new Date()
+    pollError.value = false
+    if (res?.version && res.version !== lastVersion) {
+      await silentReloadShare(true)
+    }
+  } catch {
+    pollError.value = true
+  }
+}
+
+async function jumpToLiveChange(chg) {
+  if (chg.itemGroup === DOCS_TAB_CODE) {
+    activeCode.value = DOCS_TAB_CODE
+    return
+  }
+  if (chg.itemGroup && chg.itemId) {
+    await locateDocItem({ itemGroup: chg.itemGroup, itemId: chg.itemId })
+  }
+}
+
+function handleVisibilityOrFocus() {
+  if (!document.hidden) {
+    document.title = baseDocTitle
+    checkShareVersion()
+  }
+}
 
 const groups = computed(() => data.value?.groups || [])
 const activeGroup = computed(() => groups.value.find(g => g.code === activeCode.value) || groups.value[0] || null)
@@ -207,7 +368,7 @@ const activeItems = computed(() => {
         [it.name, it.model, it.category, it.location, it.remark, it.bodySize, it.cutoutSize, it.powerWaterGas]
           .some(v => (v || '').toLowerCase().includes(kw))
       )
-  return sortRecentFirst(base, recentDays.value)
+  return sortRecentFirst(base, recentDays.value, it => isItemRecent(it))
 })
 
 const recentCount = computed(() => activeItems.value.filter(it => isItemRecent(it)).length)
@@ -293,16 +454,34 @@ onMounted(async () => {
   try {
     const res = await api.getPublicShare(props.token)
     data.value = res
+    lastVersion = res.version || ''
+    lastCheckedAt.value = new Date()
+    if (res.houseName) {
+      baseDocTitle = `${res.houseName} · 只读分享`
+      document.title = baseDocTitle
+    }
     if (res.groups?.length) {
       activeCode.value = res.groups[0].code
     } else if (res.allowDocs) {
       activeCode.value = DOCS_TAB_CODE
     }
+    pollTimer = setInterval(checkShareVersion, POLL_INTERVAL_MS)
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus)
+    window.addEventListener('focus', handleVisibilityOrFocus)
   } catch (e) {
     errorMsg.value = e.message || '分享链接已失效'
   } finally {
     loading.value = false
   }
+})
+
+onUnmounted(() => {
+  clearInterval(pollTimer)
+  clearTimeout(highlightTimer)
+  clearTimeout(shareToastTimer)
+  document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
+  window.removeEventListener('focus', handleVisibilityOrFocus)
+  document.title = baseDocTitle
 })
 </script>
 
@@ -319,8 +498,24 @@ onMounted(async () => {
           <span v-if="data?.title" style="font-size:12.5px; color:#cbd5e1; margin-left:10px">{{ data.title }}</span>
         </div>
       </div>
-      <div v-if="data?.expiresAt" style="font-size:11.5px; color:#94a3b8; background:rgba(255,255,255,0.08); padding:3px 9px; border-radius:6px">
-        有效期至 {{ String(data.expiresAt).slice(0, 10) }}
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
+        <span v-if="!loading && !errorMsg" class="live-sync-pill" :class="{ 'is-error': pollError }" :title="pollError ? '暂时无法检测更新' : '每 15 秒自动检测最新改动'">
+          <span class="live-dot" />
+          <span>{{ pollError ? '连接重连中' : '实时同步' }}</span>
+        </span>
+        <button
+          v-if="!loading && !errorMsg"
+          type="button"
+          class="btn btn-sm"
+          style="background:rgba(255,255,255,0.1); border-color:rgba(255,255,255,0.2); color:#e2e8f0; padding:3px 9px; font-size:11.5px"
+          :disabled="refreshing"
+          @click="silentReloadShare(true)"
+        >
+          <RefreshCw :size="12" :class="{ 'spin-icon': refreshing }" /> 刷新
+        </button>
+        <div v-if="data?.expiresAt" style="font-size:11.5px; color:#94a3b8; background:rgba(255,255,255,0.08); padding:3px 9px; border-radius:6px">
+          有效期至 {{ String(data.expiresAt).slice(0, 10) }}
+        </div>
       </div>
     </header>
 
@@ -332,6 +527,33 @@ onMounted(async () => {
     </div>
 
     <main v-else style="width:100%; max-width:100%; margin:0; padding:12px 18px 16px; flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden">
+      <!-- 实时轮询检测到新改动时的即时通知条 -->
+      <div v-if="liveChanges.length" class="live-diff-banner">
+        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0">
+          <BellRing :size="15" style="color:#0284c7; flex-shrink:0" />
+          <strong>刚刚有新改动</strong>
+          <button
+            v-for="chg in liveChanges"
+            :key="chg.key"
+            type="button"
+            class="live-diff-chip"
+            :disabled="!chg.itemGroup"
+            @click="jumpToLiveChange(chg)"
+          >
+            <span v-if="chg.groupName" style="opacity:0.75">{{ chg.groupName }} · </span>{{ chg.text }}
+          </button>
+        </div>
+        <button
+          type="button"
+          class="btn btn-sm btn-icon"
+          aria-label="知道了"
+          style="background:#fff; border:1px solid rgba(2,132,199,0.22); color:#0369a1"
+          @click="liveChanges = []"
+        >
+          <X :size="14" />
+        </button>
+      </div>
+
       <!-- 进入分享页时的近期更新提醒 -->
       <div v-if="showUpdateNotice && recentDays > 0 && totalRecentCount > 0" class="share-update-banner">
         <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0">
@@ -608,7 +830,8 @@ onMounted(async () => {
           <div class="device-card-head">
             <div style="min-width:0; flex:1">
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px">
-                <span v-if="isItemRecent(it)" class="recent-badge"><span class="recent-dot" /> 近{{ recentDays }}天更新</span>
+                <span v-if="isItemRecent(it)" class="recent-badge"><span class="recent-dot" /> {{ itemAck(it)?.isStale ? '有新修改' : `近${recentDays}天更新` }}</span>
+                <span v-else-if="recentDays > 0 && isItemAcked(it)" class="ack-done-pill"><Check :size="11" /> {{ itemAck(it).label }}</span>
                 <span v-if="canSee('location') && it.location" class="badge badge-blue">{{ it.location }}</span>
                 <span v-if="canSee('category') && it.category" class="badge badge-slate">{{ it.category }}</span>
                 <span v-if="showCardStatus && it.status" :class="statusBadgeClass(it.status)">{{ it.status }}</span>
@@ -666,6 +889,23 @@ onMounted(async () => {
               <ExternalLink :size="12" /> 官方链接
             </a>
           </div>
+
+          <div v-if="recentDays > 0 && isItemRecent(it)" class="ack-bar" @click.stop>
+            <span class="ack-bar-hint">{{ itemAck(it)?.isStale ? `有新修改（上次${itemAck(it).label}）` : '处理后不再置顶：' }}</span>
+            <div style="display:flex; gap:5px; flex-wrap:wrap">
+              <button type="button" class="ack-btn" :disabled="ackPendingId === it.id" @click="ackItem(it, 'SEEN')">已查看</button>
+              <button type="button" class="ack-btn is-confirm" :disabled="ackPendingId === it.id" @click="ackItem(it, 'CONFIRMED')">已确认</button>
+              <button type="button" class="ack-btn is-done" :disabled="ackPendingId === it.id" @click="ackItem(it, 'DONE')">已实施</button>
+            </div>
+          </div>
+          <div v-else-if="recentDays > 0 && isItemAcked(it)" class="ack-bar is-acked" @click.stop>
+            <span class="small" style="color:#0f766e; display:inline-flex; align-items:center; gap:4px">
+              <Check :size="12" /> {{ itemAck(it).label }} · {{ formatRelativeTime(itemAck(it).ackedAt) }}
+            </span>
+            <button type="button" class="ack-undo-btn" :disabled="ackPendingId === it.id" @click="unackItem(it)">
+              <Undo2 :size="11" /> 撤回
+            </button>
+          </div>
         </div>
         </div>
       </div>
@@ -702,10 +942,21 @@ onMounted(async () => {
                 <td style="min-width:190px; max-width:280px; line-height:1.45">
                   <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
                     <span style="font-weight:600; color:#0f172a">{{ it.name }}</span>
-                    <span v-if="isItemRecent(it)" class="recent-badge"><span class="recent-dot" /> 近{{ recentDays }}天</span>
+                    <span v-if="isItemRecent(it)" class="recent-badge"><span class="recent-dot" /> {{ itemAck(it)?.isStale ? '有新修改' : `近${recentDays}天` }}</span>
+                    <span v-else-if="recentDays > 0 && isItemAcked(it)" class="ack-done-pill"><Check :size="11" /> {{ itemAck(it).label }}</span>
                   </div>
                   <div v-if="it.updatedAt" class="meta-updated" :class="{ 'is-recent': isItemRecent(it) }" :title="'最近修改：' + formatDateTime(it.updatedAt)">
                     <Clock :size="11" /> {{ formatRelativeTime(it.updatedAt) }}
+                  </div>
+                  <div v-if="recentDays > 0 && isItemRecent(it)" style="display:flex; gap:4px; flex-wrap:wrap; margin-top:4px" @click.stop>
+                    <button type="button" class="ack-btn is-xs" :disabled="ackPendingId === it.id" @click="ackItem(it, 'SEEN')">已查看</button>
+                    <button type="button" class="ack-btn is-xs is-confirm" :disabled="ackPendingId === it.id" @click="ackItem(it, 'CONFIRMED')">已确认</button>
+                    <button type="button" class="ack-btn is-xs is-done" :disabled="ackPendingId === it.id" @click="ackItem(it, 'DONE')">已实施</button>
+                  </div>
+                  <div v-else-if="recentDays > 0 && isItemAcked(it)" style="margin-top:3px" @click.stop>
+                    <button type="button" class="ack-undo-btn" :disabled="ackPendingId === it.id" @click="unackItem(it)">
+                      <Undo2 :size="10" /> 撤回提醒
+                    </button>
                   </div>
                   <div v-if="showNativeRemarkSub && it.remark" class="small muted" style="margin-top:3px; line-height:1.4">{{ it.remark }}</div>
                 </td>
@@ -781,10 +1032,15 @@ onMounted(async () => {
       :show-recent="recentDays > 0"
       :recent-days="recentDays"
       :allow-columns="data?.allowColumns || []"
+      :allow-ack="recentDays > 0"
+      :ack-info="itemAck(detailItem)"
       @close="detailItem = null"
       @preview="att => previewImg = att"
+      @ack="(it, st) => ackItem(it, st)"
+      @unack="it => unackItem(it)"
     />
 
     <Lightbox :image="previewImg" @close="previewImg = null" />
+    <div v-if="shareToast" class="toast success" style="z-index:1300; top:auto; right:auto; bottom:24px; left:50%; transform:translateX(-50%)">{{ shareToast }}</div>
   </div>
 </template>
