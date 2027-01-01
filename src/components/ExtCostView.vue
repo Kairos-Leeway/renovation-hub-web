@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue'
-import { Plus, Search, Pencil, Trash2, Image as ImageIcon, Settings2, FileSpreadsheet, FileText, FileCode, Paperclip, ExternalLink, Maximize2, Minimize2, Pin } from 'lucide-vue-next'
+import { Plus, Search, Pencil, Trash2, Image as ImageIcon, Settings2, FileSpreadsheet, FileText, FileCode, Paperclip, ExternalLink, Maximize2, Minimize2, Pin, LayoutGrid, List } from 'lucide-vue-next'
 import { fmtMoney, fmtDiff, fileUrl } from '../api.js'
 import { getAllTemplateColumns, getColRawValue, resolveCellHref, formatLinkLabel, parseExtra, formatExtraValue, statusBadgeClass, sortRecentFirst } from '../templateUtils.js'
 import { useColResize } from '../useColResize.js'
@@ -91,6 +91,32 @@ function getHref(col, rawVal) {
   return resolveCellHref(col, rawVal)
 }
 
+const viewModeKey = computed(() => `reno_view_mode_${props.groupCode}`)
+const savedMode = (() => {
+  try {
+    const v = localStorage.getItem(`reno_view_mode_${props.groupCode}`)
+    return v === 'table' || v === 'card' ? v : null
+  } catch {
+    return null
+  }
+})()
+const viewMode = ref(savedMode || 'card')
+function setViewMode(mode) {
+  viewMode.value = mode
+  if (mode === 'card') isFullscreen.value = false
+  try {
+    localStorage.setItem(viewModeKey.value, mode)
+  } catch {}
+}
+
+function hasExtraForItem(it) {
+  const ex = parseExtra(it.extraJson)
+  return customCols.value.some(c => {
+    if (c.type === 'formula') return Boolean(c.formula)
+    return ex[c.key] !== undefined && ex[c.key] !== null && String(ex[c.key]).trim() !== ''
+  })
+}
+
 const isFullscreen = ref(false)
 const activeCat = ref('全部')
 const keyword = ref('')
@@ -158,7 +184,13 @@ function commitQuickEdit(it) {
         </p>
       </div>
       <div class="head-actions">
-        <button class="btn" :title="isFullscreen ? '退出全屏' : '表格全屏查看'" @click="isFullscreen = !isFullscreen">
+        <button class="btn" :class="{ 'btn-primary': viewMode === 'card' }" @click="setViewMode('card')">
+          <LayoutGrid :size="15" /> 卡片
+        </button>
+        <button class="btn" :class="{ 'btn-primary': viewMode === 'table' }" @click="setViewMode('table')">
+          <List :size="15" /> 表格
+        </button>
+        <button v-if="viewMode === 'table'" class="btn" :title="isFullscreen ? '退出全屏' : '表格全屏查看'" @click="isFullscreen = !isFullscreen">
           <component :is="isFullscreen ? Minimize2 : Maximize2" :size="15" /> {{ isFullscreen ? '退出' : '全屏' }}
         </button>
         <button class="btn" @click="$emit('manage-cats', groupCode)">
@@ -199,7 +231,161 @@ function commitQuickEdit(it) {
       <button class="chip" :class="{ active: collabFilter === 'APPROVED' }" @click="collabFilter = 'APPROVED'">已验收 ({{ approvedCount }})</button>
     </div>
 
-    <div class="card table-card-fill" :class="{ 'table-fullscreen': isFullscreen }">
+    <!-- Card View -->
+    <div v-if="viewMode === 'card'" class="scroll-region">
+      <div v-if="!filtered.length" class="card card-pad td-center muted" style="padding: 40px">
+        没有匹配的费用项
+      </div>
+      <div v-else class="device-grid" style="grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:14px">
+        <div
+          v-for="it in filtered"
+          :key="it.id"
+          :data-item-id="it.id"
+          class="device-card row-clickable"
+          :class="{ 'card-pinned': it.isPinned, 'card-accept-pending': it.acceptState === 'PENDING', 'card-accept-approved': it.acceptState === 'APPROVED', 'locate-highlight': highlightId === it.id }"
+          style="padding:18px; gap:12px"
+          @click="onRowClick($event, it)"
+        >
+          <div class="device-card-head">
+            <div style="min-width:0; flex:1">
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px">
+                <span v-if="it.isPinned" class="pin-badge"><Pin :size="10" /> 已置顶</span>
+                <span class="badge badge-slate">{{ it.category }}</span>
+                <span v-if="it.location" class="badge badge-blue">{{ it.location }}</span>
+                <span v-if="it.status" :class="statusBadgeClass(it.status)">{{ it.status }}</span>
+                <button
+                  type="button"
+                  class="pin-btn"
+                  :class="{ 'is-pinned': it.isPinned }"
+                  style="margin-left:auto"
+                  @click.stop="$emit('pin', it, !it.isPinned)"
+                >
+                  <Pin :size="11" /> {{ it.isPinned ? '取消置顶' : '置顶' }}
+                </button>
+              </div>
+              <div class="device-name" style="font-size:15.5px; line-height:1.4">{{ it.name }}</div>
+              <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; align-items:center">
+                <span v-if="it.model" class="small muted" style="background:var(--surface-alt); padding:2px 7px; border-radius:5px">{{ it.model }}</span>
+                <span class="small bold" style="color:var(--primary)">数量：{{ it.quantity ?? 1 }} {{ it.unit || '项' }}</span>
+              </div>
+            </div>
+            <div class="device-price num" style="cursor:pointer; text-align:right" title="点击快速修改单价" @click.stop="startQuickEdit(it, 'unitPrice')">
+              <input
+                v-if="quickEditId === it.id && quickEditField === 'unitPrice'"
+                v-model="quickEditVal"
+                type="number"
+                step="0.01"
+                autofocus
+                style="width:94px; text-align:right; padding:3px 6px; border:1px solid var(--primary); border-radius:6px; font-size:15px"
+                @keyup.enter="commitQuickEdit(it)"
+                @keyup.esc="quickEditId = null"
+                @blur="commitQuickEdit(it)"
+                @click.stop
+              />
+              <template v-else>
+                <span style="border-bottom:1px dashed var(--border-strong)">
+                  {{ it.unitPrice != null || it.paidAmount != null ? '¥' + fmtMoney(it.effectiveTotal) : '填价格' }}
+                </span>
+              </template>
+            </div>
+          </div>
+
+          <!-- 金额明细条（点击实付可快捷填写） -->
+          <div class="spec-list" style="background:var(--surface-alt); padding:8px 12px; border-radius:8px; border:1px solid var(--border); display:flex; flex-wrap:wrap; gap:14px; align-items:center">
+            <span class="small muted">预算 <strong class="num" style="color:var(--text)">{{ it.unitPrice != null ? '¥' + fmtMoney(it.budgetTotal) : '—' }}</strong></span>
+            <span class="small quick-edit-cell" style="cursor:pointer; color:#059669" title="点击直接填写最终实付" @click.stop="startQuickEdit(it, 'paidAmount')">
+              已付
+              <input
+                v-if="quickEditId === it.id && quickEditField === 'paidAmount'"
+                v-model="quickEditVal"
+                type="number"
+                step="0.01"
+                autofocus
+                style="width:82px; text-align:right; padding:1px 5px; border:1px solid var(--primary); border-radius:5px; font-size:12px"
+                @keyup.enter="commitQuickEdit(it)"
+                @keyup.esc="quickEditId = null"
+                @blur="commitQuickEdit(it)"
+                @click.stop
+              />
+              <strong v-else class="num" style="border-bottom:1px dashed #6ee7b7">{{ it.paidAmount != null ? '¥' + fmtMoney(it.paidAmount) : '填实付' }}</strong>
+            </span>
+            <span v-if="it.diffAmount != null" class="small num" :class="it.diffAmount > 0 ? 'diff-pos' : (it.diffAmount < 0 ? 'diff-neg' : 'muted')">
+              差额 {{ it.diffAmount === 0 ? '0' : fmtDiff(it.diffAmount) }}
+            </span>
+            <span v-else-if="Number(it.budgetTotal || 0) > Number(it.paidAmount || 0)" class="small num" style="color:#d97706">
+              待付 ¥{{ fmtMoney(Number(it.budgetTotal) - Number(it.paidAmount || 0)) }}
+            </span>
+          </div>
+
+          <div v-if="it.bodySize || it.cutoutSize || it.powerWaterGas || it.plumbingPos || hasExtraForItem(it)" class="spec-list">
+            <div v-if="it.bodySize" class="spec-row"><span class="spec-k">机身尺寸</span><span class="spec-v">{{ it.bodySize }}</span></div>
+            <div v-if="it.cutoutSize" class="spec-row"><span class="spec-k">开孔预留</span><span class="spec-v bold">{{ it.cutoutSize }}</span></div>
+            <div v-if="it.powerWaterGas" class="spec-row"><span class="spec-k">水电气源</span><span class="spec-v">{{ it.powerWaterGas }}</span></div>
+            <div v-if="it.plumbingPos" class="spec-row"><span class="spec-k">接口位置</span><span class="spec-v">{{ it.plumbingPos }}</span></div>
+            <template v-for="col in customCols" :key="col.key">
+              <div v-if="col.type === 'formula' ? Boolean(col.formula) : (parseExtra(it.extraJson)[col.key] !== undefined && String(parseExtra(it.extraJson)[col.key]).trim() !== '')" class="spec-row">
+                <span class="spec-k">{{ col.label }}</span>
+                <span class="spec-v" :class="{ num: col.type === 'money' || col.type === 'number' || col.type === 'formula', bold: col.type === 'formula' }">
+                  <a v-if="getHref(col, getColRawValue(col, it))" :href="getHref(col, getColRawValue(col, it))" target="_blank" rel="noopener noreferrer" class="cell-link">
+                    <ExternalLink :size="12" /> {{ formatLinkLabel(getHref(col, getColRawValue(col, it))) }}
+                  </a>
+                  <template v-else>{{ cellVal(it, col) }}</template>
+                </span>
+              </div>
+            </template>
+          </div>
+
+          <div v-if="it.vendorNote || it.remark" class="small muted" style="line-height:1.5">
+            <div v-if="it.vendorNote">渠道：{{ it.vendorNote }}</div>
+            <div v-if="it.remark">{{ it.remark }}</div>
+          </div>
+
+          <div v-if="it.attachments && it.attachments.length" style="display:flex; flex-direction:column; gap:5px">
+            <button
+              v-for="att in it.attachments"
+              :key="att.id"
+              type="button"
+              class="btn btn-sm"
+              style="justify-content:flex-start; text-align:left; height:auto; padding:5px 9px; font-size:12px; word-break:break-all; white-space:normal"
+              @click="$emit('preview', att)"
+            >
+              <FileSpreadsheet v-if="attType(att) === 'excel'" :size="14" style="color:#16a34a; flex-shrink:0" />
+              <FileText v-else-if="attType(att) === 'pdf'" :size="14" style="color:#dc2626; flex-shrink:0" />
+              <FileCode v-else-if="attType(att) === 'cad'" :size="14" style="color:#7c3aed; flex-shrink:0" />
+              <ImageIcon v-else-if="attType(att) === 'image'" :size="14" style="color:#0284c7; flex-shrink:0" />
+              <Paperclip v-else :size="14" style="color:#64748b; flex-shrink:0" />
+              <span>{{ att.fileName }}</span>
+            </button>
+          </div>
+
+          <div class="device-card-foot">
+            <div>
+              <a v-if="it.sourceUrl" :href="it.sourceUrl" target="_blank" rel="noopener noreferrer" class="small" style="color:var(--primary); display:inline-flex; align-items:center; gap:3px; text-decoration:none">
+                <ExternalLink :size="12" /> 官方链接
+              </a>
+            </div>
+            <div style="display:flex; gap:6px">
+              <button class="btn btn-sm" @click="$emit('edit', it)"><Pencil :size="13" /> 编辑／传图</button>
+              <button class="btn btn-sm btn-icon btn-danger" @click="$emit('delete', it)"><Trash2 :size="13" /></button>
+            </div>
+          </div>
+
+          <div class="ack-bar" @click.stop>
+            <ItemCollabBar
+              :item="it"
+              mode="owner"
+              @toggle="(item, k, chk) => $emit('collab', item, k, chk)"
+              @clear="item => $emit('clear-collab', item)"
+              @approve-accept="item => $emit('approve-accept', item)"
+              @reject-accept="item => $emit('reject-accept', item)"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Table View -->
+    <div v-else class="card table-card-fill" :class="{ 'table-fullscreen': isFullscreen }">
       <div v-if="isFullscreen" class="table-fs-bar">
         <span>{{ groupName }}（{{ filtered.length }} 项）</span>
         <button type="button" class="btn btn-sm" style="background:rgba(255,255,255,0.16); color:#fff; border-color:rgba(255,255,255,0.25)" @click="isFullscreen = false">
