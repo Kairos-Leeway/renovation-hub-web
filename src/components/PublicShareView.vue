@@ -918,7 +918,6 @@ onUnmounted(() => {
           </button>
         </div>
         <div class="small muted" style="margin-top:14px; font-size:11px; line-height:1.5">
-          登录状态长期记住，仅在甲方重置授权码后需重新验证<br />
           仅可查看授权范围内的内容与标记施工进度，无甲方后台权限
         </div>
       </form>

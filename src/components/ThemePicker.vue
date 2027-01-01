@@ -40,9 +40,8 @@ onUnmounted(() => {
     </button>
 
     <div v-if="open" class="dock-popover theme-popover" style="right:0; width:228px; padding:8px" @click.stop>
-      <div style="font-size:11.5px; font-weight:700; padding:3px 6px 6px; color:var(--text-muted); display:flex; align-items:center; justify-content:space-between">
-        <span>选择界面主题</span>
-        <span style="font-weight:400; opacity:0.8">自动记住</span>
+      <div style="font-size:11.5px; font-weight:700; padding:3px 6px 6px; color:var(--text-muted)">
+        选择界面主题
       </div>
       <div style="display:flex; flex-direction:column; gap:3px">
         <button
