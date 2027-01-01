@@ -3704,9 +3704,46 @@ tr.row-accept-approved > td:first-child {
 [data-theme="obsidian"] .modal-box,
 [data-theme="obsidian"] .share-gate-card,
 [data-theme="obsidian"] .accept-file-row { background: var(--surface); border-color: var(--border); color: var(--text); }
+[data-theme="obsidian"] .device-card:hover {
+  background: #1d2635 !important;
+  border-color: rgba(56, 189, 248, 0.42) !important;
+  box-shadow: 0 18px 36px -8px rgba(0, 0, 0, 0.55), 0 6px 14px -4px rgba(0, 0, 0, 0.4);
+}
 [data-theme="obsidian"] .device-card.card-recent { background: linear-gradient(180deg, rgba(244, 63, 94, 0.16) 0%, #171e29 58px); }
+[data-theme="obsidian"] .device-card.card-recent:hover {
+  background: linear-gradient(180deg, rgba(244, 63, 94, 0.24) 0%, rgba(124, 58, 237, 0.14) 38px, #1d2635 88px) !important;
+  border-color: #a855f7 !important;
+}
 [data-theme="obsidian"] .device-card.card-accept-pending { background: linear-gradient(180deg, rgba(245, 158, 11, 0.14) 0%, #171e29 58px); }
+[data-theme="obsidian"] .device-card.card-accept-pending:hover { background: linear-gradient(180deg, rgba(245, 158, 11, 0.22) 0%, #1d2635 64px) !important; }
 [data-theme="obsidian"] .device-card.card-accept-approved { background: linear-gradient(180deg, rgba(34, 197, 94, 0.12) 0%, #171e29 54px); }
+[data-theme="obsidian"] .device-card.card-accept-approved:hover { background: linear-gradient(180deg, rgba(34, 197, 94, 0.20) 0%, #1d2635 60px) !important; }
+[data-theme="obsidian"] .seen-pill { background: rgba(148, 163, 184, 0.14); border-color: rgba(148, 163, 184, 0.3); color: #cbd5e1; }
+[data-theme="obsidian"] .seen-pill.is-seen { background: rgba(99, 102, 241, 0.22); border-color: rgba(129, 140, 248, 0.45); color: #c7d2fe; }
+[data-theme="obsidian"] .ack-mode-seg { background: #141b26; border-color: rgba(226, 232, 240, 0.16); }
+[data-theme="obsidian"] .ack-mode-seg button { color: #94a3b8; }
+[data-theme="obsidian"] .ack-mode-seg button.active { background: #0284c7; color: #fff; }
+[data-theme="obsidian"] .ack-tag-btn.ack-c-slate:not(.is-active) { background: rgba(148, 163, 184, 0.14); border-color: rgba(148, 163, 184, 0.32); color: #cbd5e1; }
+[data-theme="obsidian"] .ack-tag-btn.ack-c-blue:not(.is-active) { background: rgba(59, 130, 246, 0.16); border-color: rgba(96, 165, 250, 0.40); color: #93c5fd; }
+[data-theme="obsidian"] .ack-tag-btn.ack-c-teal:not(.is-active) { background: rgba(20, 184, 166, 0.16); border-color: rgba(45, 212, 191, 0.40); color: #5eead4; }
+[data-theme="obsidian"] .ack-tag-btn.ack-c-green:not(.is-active) { background: rgba(34, 197, 94, 0.16); border-color: rgba(74, 222, 128, 0.40); color: #86efac; }
+[data-theme="obsidian"] .ack-tag-btn.ack-c-amber:not(.is-active) { background: rgba(245, 158, 11, 0.16); border-color: rgba(251, 191, 36, 0.42); color: #fcd34d; }
+[data-theme="obsidian"] .ack-tag-btn.ack-c-purple:not(.is-active) { background: rgba(168, 85, 247, 0.16); border-color: rgba(192, 132, 252, 0.40); color: #d8b4fe; }
+[data-theme="obsidian"] .ack-tag-btn.ack-c-rose:not(.is-active) { background: rgba(244, 63, 94, 0.16); border-color: rgba(251, 113, 133, 0.40); color: #fda4af; }
+[data-theme="obsidian"] .badge-slate { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
+[data-theme="obsidian"] .badge-blue { background: rgba(59, 130, 246, 0.18); color: #93c5fd; }
+[data-theme="obsidian"] .badge-amber { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+[data-theme="obsidian"] .badge-green { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+[data-theme="obsidian"] .badge-teal { background: rgba(20, 184, 166, 0.18); color: #5eead4; }
+[data-theme="obsidian"] .badge-purple { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; }
+[data-theme="obsidian"] .badge-rose { background: rgba(244, 63, 94, 0.18); color: #fda4af; }
+[data-theme="obsidian"] .detail-section { background: #1c2432; border-color: var(--border); }
+[data-theme="obsidian"] .detail-ack-banner { background: #1c2432; border-color: var(--border); }
+[data-theme="obsidian"] .detail-price-cell { background: #1c2432; border-color: var(--border); }
+[data-theme="obsidian"] .modal-head,
+[data-theme="obsidian"] .modal-foot { border-color: var(--border); background: #171e29; }
+[data-theme="obsidian"] .ack-undo-btn { color: #94a3b8; }
+[data-theme="obsidian"] .ack-undo-btn:hover:not(:disabled) { color: #e2e8f0; background: rgba(255, 255, 255, 0.08); }
 [data-theme="obsidian"] .device-name,
 [data-theme="obsidian"] .page-title,
 [data-theme="obsidian"] h2,
