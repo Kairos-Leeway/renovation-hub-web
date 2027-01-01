@@ -2,14 +2,17 @@
 import { ref, computed } from 'vue'
 import { ChevronDown, ChevronRight } from 'lucide-vue-next'
 import { fmtMoney } from '../api.js'
+import StageStepper from './StageStepper.vue'
 
 const props = defineProps({
   houseName: { type: String, default: '光谷智慧城 701' },
   summary: Object,
   groups: { type: Array, default: () => [] },
-  items: { type: Array, default: () => [] }
+  items: { type: Array, default: () => [] },
+  stages: { type: Array, default: () => [] },
+  currentStage: { type: String, default: '' }
 })
-defineEmits(['goto'])
+defineEmits(['goto', 'configure-stages', 'select-stage', 'apply-default-stages'])
 
 const activeFilter = ref('all')
 
@@ -185,6 +188,14 @@ function sharePct(part, total) {
         <button class="btn btn-primary" @click="$emit('goto', 'report')">导出 PDF 报告</button>
       </div>
     </div>
+
+    <StageStepper
+      :stages="stages"
+      :current-stage="currentStage"
+      @select="s => $emit('select-stage', s)"
+      @configure="$emit('configure-stages')"
+      @apply-default="$emit('apply-default-stages')"
+    />
 
     <div v-if="summary" class="kpi-grid" style="flex-shrink:0">
       <div

@@ -1,9 +1,10 @@
 <script setup>
 import { ref, computed, onMounted, nextTick } from 'vue'
-import { LayoutDashboard, Sparkles, FileText, X, Settings2, Home, FolderOpen, KeyRound, LogOut, Ticket, LayoutTemplate, Share2, ChevronDown, Check, Menu } from 'lucide-vue-next'
+import { LayoutDashboard, Sparkles, FileText, X, Settings2, Home, FolderOpen, KeyRound, LogOut, Ticket, LayoutTemplate, Share2, ChevronDown, Check, Menu, Milestone } from 'lucide-vue-next'
 import { resolveMenuIcon } from './menuIcons.js'
 import { api, fmtMoney, getToken, setToken, setOnUnauthorized } from './api.js'
 import { parseExtra, evalColumnFormula } from './templateUtils.js'
+import { cloneDefaultStages, parseStages, resolveCurrentStageIndex } from './stages.js'
 import AuthView from './components/AuthView.vue'
 import PublicShareView from './components/PublicShareView.vue'
 import DashboardView from './components/DashboardView.vue'
@@ -18,6 +19,7 @@ import GroupModal from './components/GroupModal.vue'
 import TemplateModal from './components/TemplateModal.vue'
 import ShareModal from './components/ShareModal.vue'
 import HouseModal from './components/HouseModal.vue'
+import StageModal from './components/StageModal.vue'
 import SpendPill from './components/SpendPill.vue'
 import InviteModal from './components/InviteModal.vue'
 import Lightbox from './components/Lightbox.vue'
@@ -50,6 +52,7 @@ const groupModalVisible = ref(false)
 const templateModalVisible = ref(false)
 const shareModalVisible = ref(false)
 const houseModalVisible = ref(false)
+const stageModalVisible = ref(false)
 const houseMenuOpen = ref(false)
 const spendPopoverOpen = ref(false)
 const userMenuOpen = ref(false)
@@ -84,6 +87,47 @@ let toastTimer = null
 const isAdmin = computed(() => currentUser.value?.role === 'ADMIN')
 const currentHouse = computed(() => houses.value.find(h => h.id === activeHouseId.value) || houses.value[0] || null)
 const currentHouseName = computed(() => currentHouse.value?.name || '我的装修项目')
+const houseStages = computed(() => parseStages(currentHouse.value?.stagesJson))
+const currentStageKey = computed(() => currentHouse.value?.currentStage || '')
+const currentStageIdx = computed(() => resolveCurrentStageIndex(houseStages.value, currentStageKey.value))
+const currentStageName = computed(() => currentStageIdx.value >= 0 ? houseStages.value[currentStageIdx.value].name : '')
+
+function onStagesSaved(updatedHouse) {
+  if (!updatedHouse?.id) return
+  const idx = houses.value.findIndex(h => h.id === updatedHouse.id)
+  if (idx >= 0) {
+    houses.value[idx] = { ...houses.value[idx], stagesJson: updatedHouse.stagesJson, currentStage: updatedHouse.currentStage }
+  }
+}
+
+async function handleSelectStage(stage) {
+  if (!currentHouse.value?.id || !stage?.key) return
+  try {
+    const updated = await api.updateHouseStages(currentHouse.value.id, {
+      stages: houseStages.value,
+      currentStage: stage.key
+    })
+    onStagesSaved(updated)
+    notify(`已切换当前装修阶段为「${stage.name}」`, 'success')
+  } catch (e) {
+    notify(e.message, 'error')
+  }
+}
+
+async function handleApplyDefaultStages() {
+  if (!currentHouse.value?.id) return
+  try {
+    const defaults = cloneDefaultStages()
+    const updated = await api.updateHouseStages(currentHouse.value.id, {
+      stages: defaults,
+      currentStage: defaults[0].key
+    })
+    onStagesSaved(updated)
+    notify('已导入默认 10 阶段模板，点击任意步骤即可切换', 'success')
+  } catch (e) {
+    notify(e.message, 'error')
+  }
+}
 
 const navItems = computed(() => {
   const dynamic = groups.value.map(g => ({
@@ -462,6 +506,15 @@ onMounted(async () => {
             <button
               type="button"
               class="dock-pop-item"
+              style="color:#fcd34d"
+              @click="houseMenuOpen = false; stageModalVisible = true"
+            >
+              <span>装修阶段配置</span>
+              <span v-if="currentStageName" class="small" style="opacity:0.85">{{ currentStageName }}</span>
+            </button>
+            <button
+              type="button"
+              class="dock-pop-item"
               style="color:#93c5fd"
               @click="houseMenuOpen = false; houseModalVisible = true"
             >
@@ -542,6 +595,12 @@ onMounted(async () => {
             </div>
           </div>
 
+          <button
+            class="dock-icon-btn"
+            style="color:#fbbf24"
+            :title="currentStageName ? `当前阶段：${currentStageName}（${currentStageIdx + 1}/${houseStages.length}）· 点击配置` : '配置装修阶段'"
+            @click="stageModalVisible = true"
+          ><Milestone :size="15" /></button>
           <button class="dock-icon-btn" title="管理菜单与顺序" @click="groupModalVisible = true"><Settings2 :size="15" /></button>
           <button class="dock-icon-btn" title="管理视图模板" @click="templateModalVisible = true"><LayoutTemplate :size="15" /></button>
           <button class="dock-icon-btn" style="color:#7dd3fc" title="只读分享与列权限" @click="shareModalVisible = true"><Share2 :size="15" /></button>
@@ -618,7 +677,19 @@ onMounted(async () => {
     <main class="main-area" @click="houseMenuOpen = false; spendPopoverOpen = false; userMenuOpen = false">
       <Transition name="page-fade" mode="out-in">
       <div :key="activeTab" style="display:flex; flex-direction:column; flex:1; min-height:0">
-      <DashboardView v-if="activeTab === 'dash'" :house-name="currentHouseName" :summary="summary" :groups="groups" :items="allItems" @goto="handleGoto" />
+      <DashboardView
+        v-if="activeTab === 'dash'"
+        :house-name="currentHouseName"
+        :summary="summary"
+        :groups="groups"
+        :items="allItems"
+        :stages="houseStages"
+        :current-stage="currentStageKey"
+        @goto="handleGoto"
+        @configure-stages="stageModalVisible = true"
+        @select-stage="handleSelectStage"
+        @apply-default-stages="handleApplyDefaultStages"
+      />
       <template v-else-if="activeGroup">
         <DeviceView
           v-if="activeGroup.viewType === 'CARD'"
@@ -774,6 +845,7 @@ onMounted(async () => {
             <div class="small muted" style="margin-bottom:6px">配置与协作</div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px">
               <button class="btn" style="justify-content:flex-start" @click="mobileMenuOpen = false; houseModalVisible = true"><Home :size="15" /> 管理房产</button>
+              <button class="btn" style="justify-content:flex-start" @click="mobileMenuOpen = false; stageModalVisible = true"><Milestone :size="15" /> 装修阶段</button>
               <button class="btn" style="justify-content:flex-start" @click="mobileMenuOpen = false; groupModalVisible = true"><Settings2 :size="15" /> 管理菜单</button>
               <button class="btn" style="justify-content:flex-start" @click="mobileMenuOpen = false; templateModalVisible = true"><LayoutTemplate :size="15" /> 视图模板</button>
               <button class="btn" style="justify-content:flex-start" @click="mobileMenuOpen = false; shareModalVisible = true"><Share2 :size="15" /> 分享链接</button>
@@ -846,6 +918,13 @@ onMounted(async () => {
       :default-group="catDefaultGroup"
       @close="catModalVisible = false"
       @changed="() => refreshAll()"
+      @notify="notify"
+    />
+    <StageModal
+      :visible="stageModalVisible"
+      :house="currentHouse"
+      @close="stageModalVisible = false"
+      @saved="onStagesSaved"
       @notify="notify"
     />
     <InviteModal :visible="inviteModalVisible" @close="inviteModalVisible = false" @notify="notify" />

@@ -80,6 +80,7 @@ export const api = {
   listHouses: () => request('/houses'),
   createHouse: (data) => request('/houses', { method: 'POST', body: JSON.stringify(data) }),
   updateHouse: (id, data) => request(`/houses/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  updateHouseStages: (id, data) => request(`/houses/${id}/stages`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteHouse: (id) => request(`/houses/${id}`, { method: 'DELETE' }),
   getSummary: (houseId) => request(withQuery('/summary', { houseId })),
   listGroups: (houseId) => request(withQuery('/groups', { houseId })),

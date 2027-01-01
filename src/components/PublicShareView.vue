@@ -5,6 +5,7 @@ import { api, fmtMoney, fmtDiff, fileUrl, downloadUrl } from '../api.js'
 import { getListColumns, getColRawValue, isNativeFieldKey, resolveCellHref, formatLinkLabel, formatExtraValue, statusBadgeClass, isRecentlyUpdated, sortRecentFirst, formatDateTime, formatRelativeTime, RECENT_DAYS } from '../templateUtils.js'
 import Lightbox from './Lightbox.vue'
 import ItemDetailModal from './ItemDetailModal.vue'
+import StageStepper from './StageStepper.vue'
 
 const props = defineProps({
   token: { type: String, required: true }
@@ -357,6 +358,15 @@ onMounted(async () => {
           <X :size="14" />
         </button>
       </div>
+
+      <!-- 只读装修阶段进度条 -->
+      <StageStepper
+        v-if="data?.stages?.length"
+        :stages="data.stages"
+        :current-stage="data.currentStage || ''"
+        :readonly="true"
+        :compact="true"
+      />
 
       <!-- 菜单标签 + 搜索 + 视图切换 -->
       <div style="flex-shrink:0; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:10px">

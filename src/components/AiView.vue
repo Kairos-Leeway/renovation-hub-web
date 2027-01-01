@@ -49,18 +49,19 @@ const tplSaving = ref(false)
 const tplForm = ref({ templateId: null, name: '', baseMode: 'TABLE', createMenu: false, menuName: '', menuIcon: 'Table2', viewType: 'TABLE', columns: [] })
 
 const PRESETS = [
-  { name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
-  { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
-  { name: '硅基流动 SiliconFlow', baseUrl: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3' },
-  { name: '通义千问 Qwen', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
-  { name: '自定义', baseUrl: '', model: '' }
+  { name: 'DeepSeek Flash', provider: 'DeepSeek', baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash' },
+  { name: 'DeepSeek V4 Pro', provider: 'DeepSeek', baseUrl: 'https://api.deepseek.com', model: 'deepseek-v4-pro' },
+  { name: 'OpenAI', provider: 'OpenAI', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+  { name: '硅基流动 SiliconFlow', provider: '硅基流动 SiliconFlow', baseUrl: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3' },
+  { name: '通义千问 Qwen', provider: '通义千问 Qwen', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+  { name: '自定义', provider: '', baseUrl: '', model: '' }
 ]
 
 const cfgForm = ref({
   providerName: 'DeepSeek',
-  baseUrl: 'https://api.deepseek.com/v1',
+  baseUrl: 'https://api.deepseek.com',
   apiKey: '',
-  model: 'deepseek-chat',
+  model: 'deepseek-flash',
   isActive: true
 })
 
@@ -78,7 +79,7 @@ async function scrollToBottom() {
 }
 
 function applyPreset(preset) {
-  cfgForm.value.providerName = preset.name
+  cfgForm.value.providerName = preset.provider || preset.name
   if (preset.baseUrl) cfgForm.value.baseUrl = preset.baseUrl
   if (preset.model) cfgForm.value.model = preset.model
 }
@@ -87,9 +88,9 @@ function openNewConfig() {
   editingConfigId.value = null
   cfgForm.value = {
     providerName: 'DeepSeek',
-    baseUrl: 'https://api.deepseek.com/v1',
+    baseUrl: 'https://api.deepseek.com',
     apiKey: '',
-    model: 'deepseek-chat',
+    model: 'deepseek-flash',
     isActive: true
   }
   showConfigForm.value = true
@@ -752,8 +753,22 @@ onMounted(loadMeta)
           </div>
           <div style="display:flex; flex-direction:column; gap:8px">
             <div class="form-field"><label>名称</label><input v-model="cfgForm.providerName" /></div>
-            <div class="form-field"><label>Base URL（OpenAI 兼容，一般以 /v1 结尾）</label><input v-model="cfgForm.baseUrl" placeholder="https://api.deepseek.com/v1" /></div>
-            <div class="form-field"><label>模型名称</label><input v-model="cfgForm.model" placeholder="deepseek-chat" /></div>
+            <div class="form-field">
+              <label>Base URL（OpenAI 兼容）</label>
+              <input v-model="cfgForm.baseUrl" placeholder="https://api.deepseek.com" />
+              <div class="small muted" style="font-size:11px; margin-top:2px">
+                DeepSeek OpenAI 协议：<code>https://api.deepseek.com</code>（Anthropic 协议地址 <code>https://api.deepseek.com/anthropic</code> 暂不适用于当前通道）
+              </div>
+            </div>
+            <div class="form-field">
+              <label>模型名称</label>
+              <input v-model="cfgForm.model" placeholder="deepseek-flash" />
+              <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap; margin-top:3px">
+                <span class="small muted" style="font-size:11px">DeepSeek 常用：</span>
+                <button type="button" class="chip" style="padding:1px 8px; font-size:11px" :class="{ active: cfgForm.model === 'deepseek-flash' }" @click="cfgForm.model = 'deepseek-flash'">deepseek-flash</button>
+                <button type="button" class="chip" style="padding:1px 8px; font-size:11px" :class="{ active: cfgForm.model === 'deepseek-v4-pro' }" @click="cfgForm.model = 'deepseek-v4-pro'">deepseek-v4-pro</button>
+              </div>
+            </div>
             <div class="form-field">
               <label>API Key{{ editingConfigId ? '（留空则保留原密钥）' : '（后端 AES-256-GCM 加密）' }}</label>
               <input v-model="cfgForm.apiKey" type="password" :placeholder="editingConfigId ? '不改密钥请留空' : 'sk-...'" />
