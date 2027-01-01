@@ -196,7 +196,7 @@ function commitQuickPrice(it) {
       </div>
     </div>
 
-    <div class="chips" style="margin-bottom:14px">
+    <div class="chips" style="margin-bottom:4px; flex-shrink:0">
       <span class="small muted" style="align-self:center; margin-right:2px">位置：</span>
       <button
         v-for="loc in locations"
@@ -210,7 +210,7 @@ function commitQuickPrice(it) {
     <!-- Card View -->
     <div v-if="viewMode === 'card'" class="scroll-region">
       <Transition name="chip-swap" mode="out-in">
-      <div :key="activeCat + '-' + activeLoc" class="device-grid" style="padding-bottom:12px">
+      <div :key="activeCat + '-' + activeLoc" class="device-grid">
       <div
         v-for="it in filtered"
         :key="it.id"

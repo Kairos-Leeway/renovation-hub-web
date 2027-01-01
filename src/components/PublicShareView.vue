@@ -1,7 +1,7 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import { Lock, Image as ImageIcon, ExternalLink, Search, LayoutGrid, List, FileSpreadsheet, FileText, FileCode, Paperclip, Clock, X } from 'lucide-vue-next'
-import { api, fmtMoney, fmtDiff } from '../api.js'
+import { ref, computed, onMounted, nextTick } from 'vue'
+import { Lock, Image as ImageIcon, ExternalLink, Search, LayoutGrid, List, FileSpreadsheet, FileText, FileCode, Paperclip, Clock, X, FolderOpen, Eye, Download, Navigation, Link2 } from 'lucide-vue-next'
+import { api, fmtMoney, fmtDiff, fileUrl, downloadUrl } from '../api.js'
 import { getListColumns, getColRawValue, isNativeFieldKey, resolveCellHref, formatLinkLabel, formatExtraValue, statusBadgeClass, isRecentlyUpdated, sortRecentFirst, formatDateTime, formatRelativeTime, RECENT_DAYS } from '../templateUtils.js'
 import Lightbox from './Lightbox.vue'
 import ItemDetailModal from './ItemDetailModal.vue'
@@ -34,6 +34,98 @@ const keyword = ref('')
 const previewImg = ref(null)
 const detailItem = ref(null)
 const showUpdateNotice = ref(true)
+const DOCS_TAB_CODE = '__DOCS__'
+const docFilter = ref('全部')
+const highlightItemId = ref(null)
+let highlightTimer = null
+
+const isDocsTab = computed(() => activeCode.value === DOCS_TAB_CODE && Boolean(data.value?.allowDocs))
+const docs = computed(() => data.value?.docs || [])
+const docDynamicTags = computed(() => {
+  const set = new Set()
+  for (const d of docs.value) {
+    if (d.docType && String(d.docType).trim()) set.add(String(d.docType).trim())
+  }
+  return Array.from(set)
+})
+const docFilterOptions = computed(() => [
+  '全部',
+  '独立文档',
+  '外部链接',
+  '项目附件',
+  ...docDynamicTags.value
+])
+const filteredDocs = computed(() => {
+  const kw = keyword.value.trim().toLowerCase()
+  return docs.value.filter(d => {
+    if (docFilter.value === '独立文档' && d.source !== 'DOC') return false
+    if (docFilter.value === '外部链接' && d.source !== 'LINK') return false
+    if (docFilter.value === '项目附件' && d.source !== 'ITEM_ATTACHMENT') return false
+    if (!['全部', '独立文档', '外部链接', '项目附件'].includes(docFilter.value) && d.docType !== docFilter.value) return false
+    if (kw) {
+      return [d.fileName, d.note, d.docType, d.itemName, d.itemGroupName, d.url]
+        .some(v => (v || '').toLowerCase().includes(kw))
+    }
+    return true
+  })
+})
+const countDoc = computed(() => docs.value.filter(d => d.source === 'DOC').length)
+const countLink = computed(() => docs.value.filter(d => d.source === 'LINK').length)
+const countAtt = computed(() => docs.value.filter(d => d.source === 'ITEM_ATTACHMENT').length)
+
+function isDocImage(doc) {
+  if (doc.source === 'LINK') return false
+  const ct = (doc.contentType || '').toLowerCase()
+  const name = (doc.fileName || '').toLowerCase()
+  return ct.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif|bmp|svg)$/.test(name)
+}
+function docKind(doc) {
+  if (doc.source === 'LINK') return 'link'
+  const name = (doc.fileName || '').toLowerCase()
+  if (/\.(xlsx?|csv)$/.test(name)) return 'excel'
+  if (/\.(dwg|dxf)$/.test(name)) return 'cad'
+  if (name.endsWith('.pdf')) return 'pdf'
+  return 'other'
+}
+function fmtSize(bytes) {
+  const n = Number(bytes || 0)
+  if (!n) return '—'
+  if (n < 1024) return n + ' B'
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB'
+  return (n / (1024 * 1024)).toFixed(2) + ' MB'
+}
+function openDocPreview(doc) {
+  if (doc.source === 'LINK') {
+    window.open(doc.url, '_blank', 'noopener,noreferrer')
+    return
+  }
+  previewImg.value = {
+    url: doc.url,
+    fileName: doc.fileName,
+    contentType: doc.contentType,
+    fileSize: doc.fileSize,
+    caption: doc.note || doc.fileName
+  }
+}
+async function locateDocItem(doc) {
+  if (!doc.itemGroup || !doc.itemId) return
+  if (!groups.value.some(g => g.code === doc.itemGroup)) return
+  keyword.value = ''
+  activeCode.value = doc.itemGroup
+  highlightItemId.value = null
+  await nextTick()
+  setTimeout(() => {
+    highlightItemId.value = Number(doc.itemId)
+    const el = document.querySelector(`[data-item-id="${doc.itemId}"]`)
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+    clearTimeout(highlightTimer)
+    highlightTimer = setTimeout(() => {
+      highlightItemId.value = null
+    }, 4000)
+  }, 180)
+}
 
 function onRowClick(e, it) {
   if (e.target.closest('button, a, input, select, textarea, .col-resize-handle')) return
@@ -202,6 +294,8 @@ onMounted(async () => {
     data.value = res
     if (res.groups?.length) {
       activeCode.value = res.groups[0].code
+    } else if (res.allowDocs) {
+      activeCode.value = DOCS_TAB_CODE
     }
   } catch (e) {
     errorMsg.value = e.message || '分享链接已失效'
@@ -271,7 +365,7 @@ onMounted(async () => {
             v-for="g in groups"
             :key="g.code"
             class="chip"
-            :class="{ active: activeGroup?.code === g.code }"
+            :class="{ active: !isDocsTab && activeGroup?.code === g.code }"
             style="padding:5px 12px; font-size:13px; display:inline-flex; align-items:center"
             @click="activeCode = g.code"
           >
@@ -281,12 +375,23 @@ onMounted(async () => {
               {{ groupRecentMap[g.code] }}
             </span>
           </button>
+          <button
+            v-if="data?.allowDocs"
+            class="chip"
+            :class="{ active: isDocsTab }"
+            style="padding:5px 12px; font-size:13px; display:inline-flex; align-items:center; gap:4px"
+            @click="activeCode = DOCS_TAB_CODE"
+          >
+            <FolderOpen :size="14" />
+            <span>文档与图纸</span>
+            <span style="opacity:0.75; font-size:11.5px">({{ docs.length }})</span>
+          </button>
         </div>
 
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
           <div class="search-box" style="min-width:200px; max-width:240px">
             <Search :size="14" class="search-icon" />
-            <input v-model="keyword" placeholder="搜索名称 / 型号 / 位置..." style="padding:6px 10px 6px 32px; font-size:12.5px" />
+            <input v-model="keyword" :placeholder="isDocsTab ? '搜索文件名 / 标签 / 项目...' : '搜索名称 / 型号 / 位置...'" style="padding:6px 10px 6px 32px; font-size:12.5px" />
           </div>
           <button class="btn btn-sm" :class="{ 'btn-primary': viewMode === 'table' }" @click="setViewMode('table')">
             <List :size="13" /> 表格
@@ -297,8 +402,170 @@ onMounted(async () => {
         </div>
       </div>
 
+      <!-- 文档与图纸视图（只读：预览 / 定位 / 下载） -->
+      <template v-if="isDocsTab">
+        <div class="card" style="flex-shrink:0; padding:9px 16px; margin-bottom:10px; display:flex; align-items:center; flex-wrap:wrap; gap:18px; font-size:13px">
+          <div>
+            <span class="small muted">当前菜单：</span>
+            <strong style="color:var(--primary)">文档与图纸</strong>
+          </div>
+          <div>
+            <span class="small muted">数量：</span>
+            <strong class="num">{{ filteredDocs.length }} 项</strong>
+          </div>
+          <div class="small muted">{{ countDoc }} 份文档 · {{ countLink }} 个链接 · {{ countAtt }} 份项目附件</div>
+        </div>
+
+        <div class="chips" style="margin-bottom:4px; flex-shrink:0">
+          <button
+            v-for="t in docFilterOptions"
+            :key="t"
+            class="chip"
+            :class="{ active: docFilter === t }"
+            @click="docFilter = t"
+          >{{ t }}</button>
+        </div>
+
+        <div v-if="viewMode === 'card'" class="scroll-region">
+          <Transition name="chip-swap" mode="out-in">
+          <div :key="docFilter">
+            <div v-if="!filteredDocs.length" class="card card-pad td-center muted" style="padding:40px">
+              当前分类暂无文件或链接
+            </div>
+            <div v-else class="device-grid">
+              <div v-for="doc in filteredDocs" :key="doc.key || (doc.source + '-' + doc.id)" class="device-card">
+                <div style="display:flex; gap:10px; align-items:flex-start">
+                  <div
+                    v-if="isDocImage(doc)"
+                    style="width:72px; height:72px; border-radius:8px; overflow:hidden; border:1px solid var(--border); flex-shrink:0; cursor:pointer"
+                    @click="openDocPreview(doc)"
+                  >
+                    <img :src="fileUrl(doc.url)" :alt="doc.fileName" style="width:100%; height:100%; object-fit:cover; display:block" />
+                  </div>
+                  <div
+                    v-else
+                    style="width:50px; height:50px; border-radius:10px; background:var(--primary-soft); color:var(--primary); display:flex; align-items:center; justify-content:center; flex-shrink:0; cursor:pointer"
+                    @click="openDocPreview(doc)"
+                  >
+                    <Link2 v-if="doc.source === 'LINK'" :size="22" style="color:#7c3aed" />
+                    <FileSpreadsheet v-else-if="docKind(doc) === 'excel'" :size="24" style="color:#16a34a" />
+                    <FileCode v-else-if="docKind(doc) === 'cad'" :size="24" style="color:#7c3aed" />
+                    <FileText v-else-if="docKind(doc) === 'pdf'" :size="24" style="color:#dc2626" />
+                    <FileText v-else :size="24" />
+                  </div>
+
+                  <div style="flex:1; min-width:0">
+                    <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap">
+                      <span class="badge badge-blue">{{ doc.docType }}</span>
+                      <span v-if="doc.source === 'LINK'" class="badge" style="background:#f3e8ff; color:#7c3aed">外链</span>
+                      <span v-else-if="doc.source === 'ITEM_ATTACHMENT'" class="badge badge-teal">项目附件</span>
+                      <span v-else class="badge badge-slate">独立文档</span>
+                      <span v-if="doc.source !== 'LINK'" class="small muted">{{ fmtSize(doc.fileSize) }}</span>
+                    </div>
+
+                    <div class="bold" style="word-break:break-all; margin-top:4px; line-height:1.35; cursor:pointer" @click="openDocPreview(doc)">{{ doc.fileName }}</div>
+                    <div v-if="doc.source === 'LINK'" class="small muted" style="word-break:break-all; margin-top:2px">{{ doc.url }}</div>
+                    <div v-else-if="doc.source === 'ITEM_ATTACHMENT'" class="small" style="margin-top:3px; color:var(--primary)">
+                      关联：{{ doc.itemGroupName }} · {{ doc.itemName }}
+                    </div>
+                    <div v-if="doc.note && doc.note !== doc.fileName" class="small muted" style="margin-top:2px">{{ doc.note }}</div>
+                  </div>
+                </div>
+
+                <div class="device-card-foot">
+                  <div style="display:flex; gap:6px; flex-wrap:wrap">
+                    <a v-if="doc.source === 'LINK'" :href="doc.url" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary" style="text-decoration:none">
+                      <ExternalLink :size="13" /> 打开链接
+                    </a>
+                    <template v-else>
+                      <button class="btn btn-sm" @click="openDocPreview(doc)">
+                        <Eye :size="13" /> 预览
+                      </button>
+                      <a :href="downloadUrl(doc.url)" :download="doc.fileName" class="btn btn-sm" style="text-decoration:none">
+                        <Download :size="13" /> 下载
+                      </a>
+                      <button
+                        v-if="doc.source === 'ITEM_ATTACHMENT'"
+                        class="btn btn-sm btn-primary"
+                        @click="locateDocItem(doc)"
+                      >
+                        <Navigation :size="12" /> 定位
+                      </button>
+                    </template>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          </Transition>
+        </div>
+
+        <div v-else class="card table-card-fill">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:120px">标签</th>
+                  <th style="min-width:240px">名称 / 链接地址</th>
+                  <th style="width:96px">来源</th>
+                  <th style="width:180px">关联项目 / 备注</th>
+                  <th class="td-right" style="width:90px">大小</th>
+                  <th class="td-right" style="width:210px">操作</th>
+                </tr>
+              </thead>
+              <Transition name="chip-swap" mode="out-in">
+              <tbody :key="docFilter">
+                <tr v-for="doc in filteredDocs" :key="doc.key || (doc.source + '-' + doc.id)">
+                  <td style="white-space:nowrap"><span class="badge badge-blue">{{ doc.docType }}</span></td>
+                  <td>
+                    <div style="display:flex; align-items:center; gap:7px">
+                      <Link2 v-if="doc.source === 'LINK'" :size="15" style="color:#7c3aed; flex-shrink:0" />
+                      <FileSpreadsheet v-else-if="docKind(doc) === 'excel'" :size="15" style="color:#16a34a; flex-shrink:0" />
+                      <FileCode v-else-if="docKind(doc) === 'cad'" :size="15" style="color:#7c3aed; flex-shrink:0" />
+                      <FileText v-else-if="docKind(doc) === 'pdf'" :size="15" style="color:#dc2626; flex-shrink:0" />
+                      <FileText v-else :size="15" style="color:#64748b; flex-shrink:0" />
+                      <div style="min-width:0">
+                        <a v-if="doc.source === 'LINK'" :href="doc.url" target="_blank" rel="noopener noreferrer" class="bold" style="color:#6d28d9; text-decoration:none; word-break:break-all">{{ doc.fileName }}</a>
+                        <span v-else class="bold" style="cursor:pointer; word-break:break-all" @click="openDocPreview(doc)">{{ doc.fileName }}</span>
+                        <div v-if="doc.source === 'LINK'" class="small muted" style="word-break:break-all">{{ doc.url }}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td style="white-space:nowrap">
+                    <span v-if="doc.source === 'LINK'" class="badge" style="background:#f3e8ff; color:#7c3aed">外链</span>
+                    <span v-else-if="doc.source === 'ITEM_ATTACHMENT'" class="badge badge-teal">项目附件</span>
+                    <span v-else class="badge badge-slate">独立文档</span>
+                  </td>
+                  <td class="small">
+                    <div v-if="doc.source === 'ITEM_ATTACHMENT'" style="color:var(--primary)">{{ doc.itemGroupName }} · {{ doc.itemName }}</div>
+                    <div v-if="doc.note && doc.note !== doc.fileName" class="muted">{{ doc.note }}</div>
+                    <span v-if="doc.source !== 'ITEM_ATTACHMENT' && (!doc.note || doc.note === doc.fileName)" class="muted">—</span>
+                  </td>
+                  <td class="td-right num small muted" style="white-space:nowrap">{{ doc.source === 'LINK' ? '—' : fmtSize(doc.fileSize) }}</td>
+                  <td class="td-right" style="white-space:nowrap">
+                    <div style="display:inline-flex; gap:5px; align-items:center">
+                      <a v-if="doc.source === 'LINK'" :href="doc.url" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-primary" style="text-decoration:none"><ExternalLink :size="12" /> 打开</a>
+                      <template v-else>
+                        <button class="btn btn-sm" @click="openDocPreview(doc)"><Eye :size="12" /> 预览</button>
+                        <a :href="downloadUrl(doc.url)" :download="doc.fileName" class="btn btn-sm" style="text-decoration:none"><Download :size="12" /> 下载</a>
+                        <button v-if="doc.source === 'ITEM_ATTACHMENT'" class="btn btn-sm btn-primary" @click="locateDocItem(doc)"><Navigation :size="12" /> 定位</button>
+                      </template>
+                    </div>
+                  </td>
+                </tr>
+                <tr v-if="!filteredDocs.length">
+                  <td colspan="6" class="td-center muted" style="padding:36px">当前分类暂无文件或链接</td>
+                </tr>
+              </tbody>
+              </Transition>
+            </table>
+          </div>
+        </div>
+      </template>
+
+      <template v-else>
       <!-- 当前菜单汇总条 -->
-      <div class="card" style="flex-shrink:0; padding:9px 16px; margin-bottom:10px; display:flex; align-items:center; flex-wrap:wrap; gap:18px; font-size:13px">
+      <div class="card" style="flex-shrink:0; padding:9px 16px; margin-bottom:4px; display:flex; align-items:center; flex-wrap:wrap; gap:18px; font-size:13px">
         <div>
           <span class="small muted">当前菜单：</span>
           <strong style="color:var(--primary)">{{ activeGroup?.name }}</strong>
@@ -324,10 +591,10 @@ onMounted(async () => {
         </div>
       </div>
 
-      <!-- 卡片视图（内部滚动，留足上下左右空间避免 3D hover 阴影被裁切） -->
-      <div v-if="viewMode === 'card'" class="scroll-region" style="padding:18px 16px 28px; margin:0 -16px">
+      <!-- 卡片视图（内部滚动，统一留足 hover 空间避免阴影被裁切） -->
+      <div v-if="viewMode === 'card'" class="scroll-region">
         <div class="device-grid" style="grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:14px">
-        <div v-for="it in activeItems" :key="it.id" class="device-card row-clickable" :class="{ 'card-recent': isItemRecent(it) }" style="padding:18px; gap:12px" @click="onRowClick($event, it)">
+        <div v-for="it in activeItems" :key="it.id" :data-item-id="it.id" class="device-card row-clickable" :class="{ 'card-recent': isItemRecent(it), 'locate-highlight': highlightItemId === it.id }" style="padding:18px; gap:12px" @click="onRowClick($event, it)">
           <div class="device-card-head">
             <div style="min-width:0; flex:1">
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px">
@@ -419,7 +686,7 @@ onMounted(async () => {
             </thead>
             <Transition name="chip-swap" mode="out-in">
           <tbody :key="activeCode">
-              <tr v-for="(it, idx) in activeItems" :key="it.id" class="row-clickable" :class="{ 'row-recent': isItemRecent(it) }" :style="!isItemRecent(it) && idx % 2 === 1 ? 'background:#fafcff' : ''" @click="onRowClick($event, it)">
+              <tr v-for="(it, idx) in activeItems" :key="it.id" :data-item-id="it.id" class="row-clickable" :class="{ 'row-recent': isItemRecent(it), 'locate-highlight': highlightItemId === it.id }" :style="!isItemRecent(it) && idx % 2 === 1 ? 'background:#fafcff' : ''" @click="onRowClick($event, it)">
                 <td v-if="canSee('category')" style="white-space:nowrap"><span class="badge badge-slate">{{ it.category }}</span></td>
                 <td v-if="canSee('location')" class="muted" style="white-space:nowrap">{{ it.location }}</td>
                 <td style="min-width:190px; max-width:280px; line-height:1.45">
@@ -493,6 +760,7 @@ onMounted(async () => {
           </table>
         </div>
       </div>
+      </template>
     </main>
 
     <ItemDetailModal

@@ -23,6 +23,9 @@ const CORE_COLUMNS = [
   { key: 'attachments', label: '参数图/附件', group: '参数' }
 ]
 
+const DOCS_GROUP_CODE = 'DOCS'
+const BUILTIN_DOCS_MENU = { code: DOCS_GROUP_CODE, name: '文档与图纸' }
+
 const props = defineProps({
   visible: Boolean,
   houseId: Number,
@@ -95,7 +98,7 @@ function startCreate() {
   formTitle.value = ''
   formExpireDays.value = 30
   formRecentDays.value = 7
-  formGroups.value = props.groups.map(g => g.code)
+  formGroups.value = [...props.groups.map(g => g.code), DOCS_GROUP_CODE]
   formColumns.value = [...allColKeys.value]
   showForm.value = true
 }
@@ -105,9 +108,15 @@ function startEdit(s) {
   formTitle.value = s.title
   formExpireDays.value = 0
   formRecentDays.value = s.recentDays ?? 7
-  formGroups.value = s.allowGroups?.length ? [...s.allowGroups] : props.groups.map(g => g.code)
+  formGroups.value = s.allowGroups?.length
+    ? [...s.allowGroups]
+    : [...props.groups.map(g => g.code), DOCS_GROUP_CODE]
   formColumns.value = s.allowColumns?.length ? [...s.allowColumns] : [...allColKeys.value]
   showForm.value = true
+}
+
+function hasDocsPerm(s) {
+  return !s.allowGroups?.length || s.allowGroups.includes(DOCS_GROUP_CODE)
 }
 
 function presetDesignerNoPrice() {
@@ -255,6 +264,11 @@ async function copyLink(token) {
               <label v-for="g in groups" :key="g.code" class="small" style="display:flex; align-items:center; gap:4px; cursor:pointer">
                 <input v-model="formGroups" type="checkbox" :value="g.code" /> {{ g.name }}
               </label>
+              <label class="small" style="display:flex; align-items:center; gap:4px; cursor:pointer">
+                <input v-model="formGroups" type="checkbox" :value="BUILTIN_DOCS_MENU.code" />
+                <span>{{ BUILTIN_DOCS_MENU.name }}</span>
+                <span class="badge badge-blue" style="font-size:10px; padding:1px 5px">内置</span>
+              </label>
             </div>
           </div>
 
@@ -305,7 +319,7 @@ async function copyLink(token) {
               <strong style="font-size:14px">{{ s.title }}</strong>
               <span class="badge" :class="s.enabled ? 'badge-green' : 'badge-slate'">{{ s.enabled ? '启用中' : '已停用' }}</span>
               <span class="small muted">
-                菜单：{{ s.allowGroups?.length ? s.allowGroups.length + ' 个' : '全部' }} ·
+                菜单：{{ s.allowGroups?.length ? s.allowGroups.length + ' 个' : '全部' }}（{{ hasDocsPerm(s) ? '含文档' : '不含文档' }}） ·
                 列：{{ s.allowColumns?.length ? s.allowColumns.length + ' 列' : '全部' }} ·
                 <span v-if="(s.recentDays ?? 7) > 0">更新提醒：近 {{ s.recentDays ?? 7 }} 天</span>
                 <span v-else>更新提醒：关闭</span>

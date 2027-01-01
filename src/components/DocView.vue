@@ -298,7 +298,7 @@ async function askAiAnalyze(doc) {
     </div>
 
     <!-- 标签分组筛选 -->
-    <div class="chips" style="margin-bottom:12px; flex-shrink:0">
+    <div class="chips" style="margin-bottom:4px; flex-shrink:0">
       <button
         v-for="t in filterOptions"
         :key="t"
@@ -311,7 +311,7 @@ async function askAiAnalyze(doc) {
     <!-- 卡片视图 -->
     <div v-if="viewMode === 'card'" class="scroll-region">
       <Transition name="chip-swap" mode="out-in">
-      <div :key="activeFilter" style="padding-bottom:14px">
+      <div :key="activeFilter">
       <div v-if="!filtered.length" class="card card-pad td-center muted" style="padding:40px">
         当前分类暂无文件或链接
       </div>

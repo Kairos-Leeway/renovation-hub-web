@@ -2,7 +2,7 @@
 import { ref, computed, watch } from 'vue'
 import * as XLSX from 'xlsx'
 import { X, Download, ExternalLink, FileSpreadsheet, FileText, FileCode, Paperclip, ZoomIn, ZoomOut, RotateCw, RotateCcw } from 'lucide-vue-next'
-import { fileUrl, getToken } from '../api.js'
+import { fileUrl, downloadUrl, getToken } from '../api.js'
 
 const props = defineProps({ image: Object })
 defineEmits(['close'])
@@ -68,6 +68,7 @@ function onImgPointerUp() {
 
 const fileName = computed(() => props.image?.fileName || '附件')
 const resolvedUrl = computed(() => fileUrl(props.image?.url || ''))
+const resolvedDownloadUrl = computed(() => downloadUrl(props.image?.url || ''))
 
 const fileKind = computed(() => {
   const att = props.image
@@ -188,7 +189,7 @@ const activeSheet = computed(() => sheets.value[activeSheetIdx.value] || null)
       <button type="button" class="btn btn-sm btn-icon" style="background:rgba(255,255,255,0.16); color:#fff; border:none" title="放大" @click.stop="zoomBy(0.25)"><ZoomIn :size="14" /></button>
       <button type="button" class="btn btn-sm btn-icon" style="background:rgba(255,255,255,0.16); color:#fff; border:none" title="旋转 90°" @click.stop="imgRotate = (imgRotate + 90) % 360"><RotateCw :size="14" /></button>
       <button type="button" class="btn btn-sm btn-icon" style="background:rgba(255,255,255,0.16); color:#fff; border:none" title="重置" @click.stop="resetImgTransform"><RotateCcw :size="14" /></button>
-      <a :href="resolvedUrl" :download="fileName" class="btn btn-sm" style="background:rgba(56,189,248,0.28); color:#fff; border:none; text-decoration:none">
+      <a :href="resolvedDownloadUrl" :download="fileName" class="btn btn-sm" style="background:rgba(56,189,248,0.28); color:#fff; border:none; text-decoration:none">
         <Download :size="13" /> 下载
       </a>
     </div>
@@ -210,7 +211,7 @@ const activeSheet = computed(() => sheets.value[activeSheetIdx.value] || null)
           <a :href="resolvedUrl" target="_blank" class="btn btn-sm" style="text-decoration:none">
             <ExternalLink :size="13" /> 新窗口
           </a>
-          <a :href="resolvedUrl" :download="fileName" class="btn btn-sm btn-primary" style="text-decoration:none">
+          <a :href="resolvedDownloadUrl" :download="fileName" class="btn btn-sm btn-primary" style="text-decoration:none">
             <Download :size="13" /> 下载
           </a>
           <button class="btn btn-sm btn-icon" @click="$emit('close')"><X :size="16" /></button>
@@ -230,7 +231,7 @@ const activeSheet = computed(() => sheets.value[activeSheetIdx.value] || null)
           <div v-if="loading" style="padding:48px; text-align:center; color:var(--text-muted)">正在解析 Excel 表格...</div>
           <div v-else-if="loadError" style="padding:48px; text-align:center">
             <p class="muted" style="margin-bottom:14px">{{ loadError }}</p>
-            <a :href="resolvedUrl" :download="fileName" class="btn btn-primary" style="text-decoration:none">
+            <a :href="resolvedDownloadUrl" :download="fileName" class="btn btn-primary" style="text-decoration:none">
               <Download :size="15" /> 下载到本地打开
             </a>
           </div>
@@ -269,14 +270,14 @@ const activeSheet = computed(() => sheets.value[activeSheetIdx.value] || null)
             </div>
             <div v-else style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:40px; gap:12px">
               <div class="muted">当前工作表没有可预览的数据（可能为空表或受保护格式）</div>
-              <a :href="resolvedUrl" :download="fileName" class="btn btn-primary" style="text-decoration:none">
+              <a :href="resolvedDownloadUrl" :download="fileName" class="btn btn-primary" style="text-decoration:none">
                 <Download :size="15" /> 下载到本地打开
               </a>
             </div>
           </template>
           <div v-else style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:40px; gap:12px">
             <div class="muted">未识别到工作表内容，请下载到本地使用 Excel 打开</div>
-            <a :href="resolvedUrl" :download="fileName" class="btn btn-primary" style="text-decoration:none">
+            <a :href="resolvedDownloadUrl" :download="fileName" class="btn btn-primary" style="text-decoration:none">
               <Download :size="15" /> 下载到本地打开
             </a>
           </div>
@@ -303,7 +304,7 @@ const activeSheet = computed(() => sheets.value[activeSheetIdx.value] || null)
             </template>
           </div>
           <div style="display:flex; gap:10px; margin-top:4px">
-            <a :href="resolvedUrl" :download="fileName" class="btn btn-primary" style="text-decoration:none">
+            <a :href="resolvedDownloadUrl" :download="fileName" class="btn btn-primary" style="text-decoration:none">
               <Download :size="15" /> 下载到本地打开
             </a>
             <a :href="resolvedUrl" target="_blank" class="btn" style="text-decoration:none">

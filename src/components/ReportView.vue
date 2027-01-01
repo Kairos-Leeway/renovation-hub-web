@@ -87,7 +87,7 @@ function exportPdf() {
       </div>
     </div>
 
-    <div class="scroll-region" style="padding-bottom:14px">
+    <div class="scroll-region">
     <!-- 自定义打印区块与列勾选面板（打印时自动隐藏） -->
     <div v-if="showColPicker" class="card card-pad no-print" style="margin-bottom:14px; background:var(--surface-alt)">
       <div style="display:flex; flex-direction:column; gap:10px; font-size:12.5px">

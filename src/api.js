@@ -19,10 +19,20 @@ export function setToken(token) {
 export function fileUrl(url) {
   if (!url) return ''
   if (url.startsWith('data:') || url.startsWith('http://') || url.startsWith('https://')) return url
+  if (url.includes('/share/public/')) return url
   if (/[?&]token=/.test(url)) return url
   const token = getToken()
   if (!token) return url
   return `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`
+}
+
+export function downloadUrl(url) {
+  const resolved = fileUrl(url)
+  if (!resolved) return ''
+  if (resolved.includes('/share/public/') && !/[?&]download=/.test(resolved)) {
+    return `${resolved}${resolved.includes('?') ? '&' : '?'}download=1`
+  }
+  return resolved
 }
 
 async function request(path, options = {}) {
