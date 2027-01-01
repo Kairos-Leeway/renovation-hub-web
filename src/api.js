@@ -102,6 +102,26 @@ export const api = {
   ackPublicShareItem: (token, data, auth = '') => request(`/share/public/${encodeURIComponent(token)}/ack`, { method: 'POST', body: JSON.stringify(data), ...(auth ? { headers: { 'X-Share-Auth': auth } } : {}) }),
   unackPublicShareItem: (token, itemId, auth = '', visitor = '') => request(withQuery(`/share/public/${encodeURIComponent(token)}/ack/${itemId}`, { visitor }), { method: 'DELETE', ...(auth ? { headers: { 'X-Share-Auth': auth } } : {}) }),
   pinPublicShareItem: (token, data, auth = '') => request(`/share/public/${encodeURIComponent(token)}/pin`, { method: 'POST', body: JSON.stringify(data), ...(auth ? { headers: { 'X-Share-Auth': auth } } : {}) }),
+  getPublicShareViewers: (token, auth = '') => request(`/share/public/${encodeURIComponent(token)}/viewers`, auth ? { headers: { 'X-Share-Auth': auth } } : {}),
+  getPublicShareAuditLogs: (token, limit = 60, auth = '') => request(withQuery(`/share/public/${encodeURIComponent(token)}/audit-logs`, { limit }), auth ? { headers: { 'X-Share-Auth': auth } } : {}),
+  uploadPublicAcceptFiles: (token, itemId, files, caption = '', visitorName = '', auth = '') => {
+    const fd = new FormData()
+    fd.append('itemId', String(itemId))
+    for (const f of files) fd.append('files', f)
+    if (caption) fd.append('caption', caption)
+    if (visitorName) fd.append('visitorName', visitorName)
+    return request(`/share/public/${encodeURIComponent(token)}/accept-files`, { method: 'POST', body: fd, ...(auth ? { headers: { 'X-Share-Auth': auth } } : {}) })
+  },
+  updatePublicAcceptFile: (token, fileId, data, auth = '') => request(`/share/public/${encodeURIComponent(token)}/accept-files/${fileId}`, { method: 'PUT', body: JSON.stringify(data), ...(auth ? { headers: { 'X-Share-Auth': auth } } : {}) }),
+  deletePublicAcceptFile: (token, fileId, visitor = '', auth = '') => request(withQuery(`/share/public/${encodeURIComponent(token)}/accept-files/${fileId}`, { visitor }), { method: 'DELETE', ...(auth ? { headers: { 'X-Share-Auth': auth } } : {}) }),
+  uploadOwnerAcceptFiles: (itemId, files, caption = '') => {
+    const fd = new FormData()
+    for (const f of files) fd.append('files', f)
+    if (caption) fd.append('caption', caption)
+    return request(`/items/${itemId}/accept-files`, { method: 'POST', body: fd })
+  },
+  updateOwnerAcceptFile: (fileId, data) => request(`/accept-files/${fileId}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteOwnerAcceptFile: (fileId) => request(`/accept-files/${fileId}`, { method: 'DELETE' }),
   toggleItemCollab: (id, data) => request(`/items/${id}/collab`, { method: 'POST', body: JSON.stringify(data) }),
   clearItemCollab: (id) => request(`/items/${id}/collab`, { method: 'DELETE' }),
   decideItemAcceptance: (id, data) => request(`/items/${id}/acceptance`, { method: 'POST', body: JSON.stringify(data) }),

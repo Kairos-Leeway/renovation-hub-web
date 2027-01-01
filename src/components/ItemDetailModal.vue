@@ -2,10 +2,10 @@
 import { computed } from 'vue'
 import {
   X, Pencil, Trash2, ExternalLink, FileSpreadsheet, FileText, FileCode,
-  Image as ImageIcon, Paperclip, Clock, Pin
+  Image as ImageIcon, Paperclip, Clock, Pin, Download
 } from 'lucide-vue-next'
 import ItemCollabBar from './ItemCollabBar.vue'
-import { fmtMoney, fmtDiff, fileUrl } from '../api.js'
+import { fmtMoney, fmtDiff, fileUrl, downloadUrl } from '../api.js'
 import {
   getAllTemplateColumns,
   getColRawValue,
@@ -103,6 +103,23 @@ const imageAtts = computed(() =>
 )
 const fileAtts = computed(() =>
   (props.item?.attachments || []).filter(a => attType(a) !== 'image')
+)
+const acceptFormRows = computed(() => {
+  const f = props.item?.acceptForm || {}
+  const defs = [
+    ['workDate', '完工日期'],
+    ['contractor', '施工负责人/班组'],
+    ['phone', '联系电话'],
+    ['quantityNote', '实际工程量'],
+    ['warranty', '质保承诺'],
+    ['note', '自检/验收说明']
+  ]
+  return defs.filter(([k]) => f[k] && String(f[k]).trim()).map(([k, label]) => ({ key: k, label, val: f[k] }))
+})
+const acceptImgFiles = computed(() => (props.item?.acceptFiles || []).filter(a => attType(a) === 'image'))
+const acceptDocFiles = computed(() => (props.item?.acceptFiles || []).filter(a => attType(a) !== 'image'))
+const hasAcceptSection = computed(() =>
+  acceptFormRows.value.length > 0 || acceptImgFiles.value.length > 0 || acceptDocFiles.value.length > 0
 )
 
 const hasMoneyRow = computed(() =>
@@ -221,6 +238,50 @@ function displayColValue(col) {
               {{ item.diffAmount === 0 ? '0' : fmtDiff(item.diffAmount) }}
             </div>
             <div v-else class="num bold" style="font-size:14px; color:#b45309">¥ {{ fmtMoney(remainingVal) }}</div>
+          </div>
+        </div>
+
+        <!-- 验收交底单据与照片（施工方提交，甲方审核） -->
+        <div v-if="hasAcceptSection" class="detail-section" style="border-color:#fde68a; background:#fffbeb40">
+          <div class="detail-section-title" style="display:flex; justify-content:space-between; align-items:center; color:#92400e">
+            <span>验收交底单据与凭证（{{ acceptImgFiles.length + acceptDocFiles.length }} 份文件）</span>
+            <button
+              v-if="collabMode === 'share' && item.acceptState !== 'APPROVED'"
+              type="button"
+              class="btn btn-sm"
+              style="padding:2px 8px; font-size:11px"
+              @click="$emit('request-accept', item)"
+            >编辑单据 / 上传文件</button>
+          </div>
+          <div v-if="acceptFormRows.length" class="detail-kv-list" style="margin-bottom:8px">
+            <div v-for="r in acceptFormRows" :key="r.key" class="detail-kv-row">
+              <span class="detail-k">{{ r.label }}</span>
+              <span class="detail-v">{{ r.val }}</span>
+            </div>
+          </div>
+          <div v-if="acceptImgFiles.length" class="detail-img-grid">
+            <button
+              v-for="af in acceptImgFiles"
+              :key="af.id"
+              type="button"
+              class="detail-img-card"
+              @click="$emit('preview', af)"
+            >
+              <img :src="fileUrl(af.url)" :alt="af.fileName" loading="lazy" />
+              <span class="detail-img-name">{{ af.caption || af.fileName }}</span>
+            </button>
+          </div>
+          <div v-if="acceptDocFiles.length" style="display:flex; flex-direction:column; gap:6px" :style="acceptImgFiles.length ? 'margin-top:8px' : ''">
+            <div v-for="af in acceptDocFiles" :key="af.id" class="accept-file-row" style="padding:6px 9px">
+              <span style="display:inline-flex; align-items:center; gap:7px; min-width:0; flex:1; word-break:break-all; cursor:pointer" @click="$emit('preview', af)">
+                <FileSpreadsheet v-if="attType(af) === 'excel'" :size="14" style="color:#16a34a; flex-shrink:0" />
+                <FileText v-else-if="attType(af) === 'pdf'" :size="14" style="color:#dc2626; flex-shrink:0" />
+                <Paperclip v-else :size="14" style="color:#64748b; flex-shrink:0" />
+                <span class="small bold">{{ af.fileName }}</span>
+                <span v-if="af.caption" class="small muted">（{{ af.caption }}）</span>
+              </span>
+              <a :href="downloadUrl(af.url)" :download="af.fileName" class="btn btn-sm btn-icon" title="下载"><Download :size="13" /></a>
+            </div>
           </div>
         </div>
 

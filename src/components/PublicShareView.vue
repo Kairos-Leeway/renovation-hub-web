@@ -1,11 +1,12 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { Lock, Image as ImageIcon, ExternalLink, Search, LayoutGrid, List, FileSpreadsheet, FileText, FileCode, Paperclip, Clock, X, FolderOpen, Eye, Download, Navigation, Link2, Check, Undo2, RefreshCw, BellRing, KeyRound, LogOut, User, Pin } from 'lucide-vue-next'
+import { Lock, Image as ImageIcon, ExternalLink, Search, LayoutGrid, List, FileSpreadsheet, FileText, FileCode, Paperclip, Clock, X, FolderOpen, Eye, Download, Navigation, Link2, Check, Undo2, RefreshCw, BellRing, KeyRound, LogOut, User, Pin, ScrollText } from 'lucide-vue-next'
 import { api, fmtMoney, fmtDiff, fileUrl, downloadUrl } from '../api.js'
 import { getListColumns, getColRawValue, isNativeFieldKey, resolveCellHref, formatLinkLabel, formatExtraValue, statusBadgeClass, isRecentlyUpdated, sortRecentFirst, formatDateTime, formatRelativeTime, RECENT_DAYS } from '../templateUtils.js'
 import Lightbox from './Lightbox.vue'
 import ItemDetailModal from './ItemDetailModal.vue'
 import ItemCollabBar from './ItemCollabBar.vue'
+import AcceptRequestModal from './AcceptRequestModal.vue'
 import StageStepper from './StageStepper.vue'
 
 const props = defineProps({
@@ -369,28 +370,94 @@ async function ackItem(it, statusKey, checkedArg = undefined, silent = false) {
   }
 }
 
+const acceptModalItem = ref(null)
+const shareViewers = ref({ totalOnline: 0, uniqueOnlineIps: 0, online: [] })
+const viewersPopoverOpen = ref(false)
+let viewersHideTimer = null
+const auditOpen = ref(false)
+const auditLogs = ref([])
+const auditLoading = ref(false)
+
+async function fetchPublicViewers() {
+  if (!data.value || isLocked.value) return
+  try {
+    const res = await api.getPublicShareViewers(props.token, shareAuthToken.value)
+    if (res) shareViewers.value = res
+  } catch {}
+}
+function openViewersPopover() {
+  clearTimeout(viewersHideTimer)
+  viewersPopoverOpen.value = true
+  fetchPublicViewers()
+}
+function scheduleHideViewersPopover() {
+  clearTimeout(viewersHideTimer)
+  viewersHideTimer = setTimeout(() => { viewersPopoverOpen.value = false }, 200)
+}
+async function openShareAudit() {
+  auditOpen.value = true
+  auditLoading.value = true
+  try {
+    auditLogs.value = (await api.getPublicShareAuditLogs(props.token, 80, shareAuthToken.value)) || []
+  } catch {
+    auditLogs.value = []
+  } finally {
+    auditLoading.value = false
+  }
+}
+function auditActionLabel(action) {
+  const m = {
+    ITEM_CREATE: '新增项目',
+    ITEM_UPDATE: '修改项目',
+    ITEM_DELETE: '删除项目',
+    ITEM_PIN: '置顶',
+    ITEM_UNPIN: '取消置顶',
+    COLLAB_UPDATE: '状态更新',
+    ACK: '状态标记',
+    UNACK: '清空标记',
+    ACCEPT_REQUEST: '提交验收',
+    ACCEPT_CANCEL: '撤回验收',
+    ACCEPT_APPROVE: '验收通过',
+    ACCEPT_REJECT: '驳回验收',
+    ACCEPT_FILE_UPLOAD: '上传凭证',
+    ACCEPT_FILE_EDIT: '修改凭证',
+    ACCEPT_FILE_DELETE: '删除凭证',
+    SHARE_AUTH: '授权进入',
+    SHARE_AUTH_FAIL: '授权失败',
+    DOC_DOWNLOAD: '下载文档'
+  }
+  return m[action] || action
+}
+function onAcceptFilesChanged(itemId, nextFiles) {
+  if (!data.value?.items) return
+  const nextItems = data.value.items.map(x => x.id === itemId ? { ...x, acceptFiles: nextFiles } : x)
+  data.value = { ...data.value, items: nextItems }
+  if (detailItem.value?.id === itemId) detailItem.value = nextItems.find(x => x.id === itemId) || detailItem.value
+  if (acceptModalItem.value?.id === itemId) acceptModalItem.value = nextItems.find(x => x.id === itemId) || acceptModalItem.value
+}
+function onAcceptSubmitted(itemId, res, formObj, nextFiles) {
+  syncItemCollabFromAck(itemId, res)
+  if (!data.value?.items) return
+  const nextItems = data.value.items.map(x => x.id === itemId ? { ...x, acceptForm: formObj, acceptFiles: nextFiles } : x)
+  data.value = { ...data.value, items: nextItems }
+  if (detailItem.value?.id === itemId) detailItem.value = nextItems.find(x => x.id === itemId) || detailItem.value
+  api.getPublicShareVersion(props.token, activeCode.value, shareAuthToken.value, visitorName.value).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
+}
+function formatViewerAgo(val) {
+  if (!val) return ''
+  const ms = Date.parse(String(val).replace(' ', 'T'))
+  if (!Number.isFinite(ms)) return ''
+  const sec = Math.max(0, Math.floor((Date.now() - ms) / 1000))
+  if (sec < 5) return '刚刚'
+  if (sec < 60) return `${sec}秒前`
+  const min = Math.floor(sec / 60)
+  if (min < 60) return `${min}分钟前`
+  return `${Math.floor(min / 60)}小时前`
+}
+
 async function requestAcceptItem(it) {
   if (!it?.id || String(it.acceptState || '').toUpperCase() === 'APPROVED') return
-  const noteInput = window.prompt(`为「${it.name}」提交验收申请（选填说明，如已完成现场自检）：`, it.acceptNote || '')
-  if (noteInput === null) return
-  ackPendingKey.value = `${it.id}:ACCEPTED`
-  try {
-    const res = await api.ackPublicShareItem(props.token, {
-      itemId: it.id,
-      action: 'REQUEST_ACCEPT',
-      status: 'ACCEPTED',
-      checked: true,
-      note: noteInput.trim(),
-      visitorName: visitorName.value
-    }, shareAuthToken.value)
-    syncItemCollabFromAck(it.id, res)
-    showShareToast(`已提交「${it.name}」验收申请，等待甲方审核`)
-    api.getPublicShareVersion(props.token, activeCode.value, shareAuthToken.value, visitorName.value).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
-  } catch (e) {
-    showShareToast(e.message || '提交申请失败')
-  } finally {
-    ackPendingKey.value = ''
-  }
+  acceptModalItem.value = it
 }
 
 async function cancelAcceptItem(it) {
@@ -538,6 +605,7 @@ async function checkShareVersion() {
     if (res?.version && res.version !== lastVersion) {
       await silentReloadShare(true)
     }
+    fetchPublicViewers()
   } catch (e) {
     if (String(e?.message || '').includes('授权码')) {
       saveShareAuth('', visitorName.value)
@@ -742,6 +810,7 @@ async function loadInitialShare() {
       else if (res.allowDocs) activeCode.value = DOCS_TAB_CODE
     }
     clearInterval(pollTimer)
+    fetchPublicViewers()
     pollTimer = setInterval(checkShareVersion, POLL_INTERVAL_MS)
   } catch (e) {
     errorMsg.value = e.message || '分享链接已失效'
@@ -779,7 +848,7 @@ onUnmounted(() => {
           <span v-if="data?.title" style="font-size:12.5px; color:#cbd5e1; margin-left:10px">{{ data.title }}</span>
         </div>
       </div>
-      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
+      <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap">
         <span v-if="!loading && !errorMsg && !isLocked && visitorName" class="badge" style="background:rgba(255,255,255,0.12); color:#f8fafc; gap:4px; padding:3px 9px">
           <User :size="11" /> {{ visitorName }}
         </span>
@@ -787,25 +856,90 @@ onUnmounted(() => {
           <span class="live-dot" />
           <span>{{ pollError ? '连接重连中' : '实时同步' }}</span>
         </span>
-        <button
-          v-if="!loading && !errorMsg && !isLocked"
-          type="button"
-          class="btn btn-sm"
-          style="background:rgba(255,255,255,0.1); border-color:rgba(255,255,255,0.2); color:#e2e8f0; padding:3px 9px; font-size:11.5px"
-          :disabled="refreshing"
-          @click="silentReloadShare(true)"
-        >
-          <RefreshCw :size="12" :class="{ 'spin-icon': refreshing }" /> 刷新
-        </button>
-        <button
-          v-if="!loading && !errorMsg && !isLocked && data?.hasAccessCode"
-          type="button"
-          class="btn btn-sm"
-          style="background:rgba(255,255,255,0.08); border-color:rgba(255,255,255,0.18); color:#cbd5e1; padding:3px 9px; font-size:11.5px"
-          @click="exitShareAuth"
-        >
-          <LogOut :size="12" /> 退出
-        </button>
+        <template v-if="!loading && !errorMsg && !isLocked">
+          <button
+            type="button"
+            class="dock-icon-btn"
+            title="操作日志（本分享可见范围）"
+            @click="openShareAudit"
+          >
+            <ScrollText :size="15" />
+          </button>
+          <div
+            style="position:relative"
+            @mouseenter="openViewersPopover"
+            @mouseleave="scheduleHideViewersPopover"
+          >
+            <button
+              type="button"
+              class="dock-icon-btn dock-share-btn"
+              :class="{ 'has-viewers': shareViewers.totalOnline > 0 }"
+              style="color:#7dd3fc"
+              :title="`当前 ${shareViewers.totalOnline || 0} 个终端在线查看`"
+              @click="viewersPopoverOpen = !viewersPopoverOpen; if (viewersPopoverOpen) fetchPublicViewers()"
+            >
+              <Eye :size="15" />
+              <span v-if="shareViewers.totalOnline > 0" class="dock-viewer-badge num">{{ shareViewers.uniqueOnlineIps || shareViewers.totalOnline }}</span>
+            </button>
+            <div
+              v-if="viewersPopoverOpen"
+              class="dock-popover"
+              style="right:0; width:290px; padding:12px"
+              @mouseenter="openViewersPopover"
+              @mouseleave="scheduleHideViewersPopover"
+            >
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px">
+                <span style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; font-weight:700; color:#fff">
+                  <Eye :size="14" style="color:#4ade80" />
+                  <span>实时查看人员</span>
+                </span>
+                <span class="small num" :style="{ color: shareViewers.totalOnline > 0 ? '#4ade80' : '#94a3b8', fontWeight: 600 }">
+                  {{ shareViewers.uniqueOnlineIps || 0 }} 个 IP · {{ shareViewers.totalOnline || 0 }} 终端
+                </span>
+              </div>
+              <div v-if="!(shareViewers.online || []).length" class="small" style="color:#94a3b8; padding:8px 4px; text-align:center">
+                当前暂无其他在线查看者
+              </div>
+              <div v-else style="display:flex; flex-direction:column; gap:6px; max-height:200px; overflow-y:auto">
+                <div v-for="v in shareViewers.online" :key="v.id" class="viewer-pop-row">
+                  <span class="viewer-dot" />
+                  <div style="flex:1; min-width:0">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
+                      <strong class="num" style="color:#f8fafc; font-size:12px">{{ v.visitorName ? `${v.visitorName}（${v.ip}）` : v.ip }}</strong>
+                      <span style="color:#94a3b8; font-size:11px">{{ v.device }}</span>
+                    </div>
+                    <div style="color:#cbd5e1; font-size:11px; margin-top:2px; display:flex; justify-content:space-between; gap:6px">
+                      <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap">
+                        <template v-if="v.activeTabName">正在看「{{ v.activeTabName }}」</template>
+                        <template v-else>在线浏览中</template>
+                      </span>
+                      <span class="num" style="color:#4ade80; flex-shrink:0">{{ formatViewerAgo(v.lastSeenAt) }}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="dock-icon-btn"
+            :disabled="refreshing"
+            title="立即刷新数据"
+            @click="silentReloadShare(true)"
+          >
+            <RefreshCw :size="14" :class="{ 'spin-icon': refreshing }" />
+          </button>
+          <button
+            v-if="data?.hasAccessCode"
+            type="button"
+            class="dock-icon-btn"
+            style="color:#fca5a5"
+            title="退出当前授权会话"
+            @click="exitShareAuth"
+          >
+            <LogOut :size="14" />
+          </button>
+        </template>
         <div v-if="data?.expiresAt" style="font-size:11.5px; color:#94a3b8; background:rgba(255,255,255,0.08); padding:3px 9px; border-radius:6px">
           有效期至 {{ String(data.expiresAt).slice(0, 10) }}
         </div>
@@ -1424,6 +1558,50 @@ onUnmounted(() => {
       @request-accept="it => requestAcceptItem(it)"
       @cancel-accept="it => cancelAcceptItem(it)"
     />
+
+    <AcceptRequestModal
+      :visible="Boolean(acceptModalItem)"
+      :item="acceptModalItem"
+      :token="token"
+      :auth-token="shareAuthToken"
+      :visitor-name="visitorName"
+      @close="acceptModalItem = null"
+      @submitted="onAcceptSubmitted"
+      @files-changed="onAcceptFilesChanged"
+      @preview="f => previewImg = f"
+      @toast="msg => showShareToast(msg)"
+    />
+
+    <!-- 分享范围操作日志弹窗（不暴露甲方后台） -->
+    <Teleport to="body">
+      <div v-if="auditOpen" class="modal-mask" style="z-index: 1040" @click.self="auditOpen = false">
+        <div class="modal-box" style="max-width:680px; width:94%">
+          <div class="modal-head">
+            <h3 style="margin:0; font-size:16px">操作日志（本分享可见范围）</h3>
+            <div style="display:flex; gap:6px; align-items:center">
+              <button type="button" class="btn btn-sm" :disabled="auditLoading" @click="openShareAudit"><RefreshCw :size="12" :class="{ 'spin-icon': auditLoading }" /> 刷新</button>
+              <button type="button" class="btn btn-sm btn-icon" @click="auditOpen = false"><X :size="16" /></button>
+            </div>
+          </div>
+          <div class="modal-body" style="max-height:66vh; overflow-y:auto; display:flex; flex-direction:column; gap:7px">
+            <div v-if="auditLoading" class="small muted" style="text-align:center; padding:24px">正在加载操作日志...</div>
+            <div v-else-if="!auditLogs.length" class="small muted" style="text-align:center; padding:24px">暂无操作记录</div>
+            <div v-for="lg in auditLogs" :key="lg.id" class="audit-row">
+              <div style="min-width:0; flex:1">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
+                  <span class="badge" :class="lg.actorType === 'OWNER' ? 'badge-blue' : 'badge-teal'" style="font-size:10px">{{ lg.actorType === 'OWNER' ? '甲方' : '分享方' }}</span>
+                  <strong class="small">{{ lg.actorName }}</strong>
+                  <span class="badge badge-slate" style="font-size:10px">{{ auditActionLabel(lg.action) }}</span>
+                  <span v-if="lg.targetName" class="small" style="color:var(--primary)">{{ lg.targetName }}</span>
+                </div>
+                <div v-if="lg.detail" class="small muted" style="margin-top:2px">{{ lg.detail }}</div>
+              </div>
+              <span class="small muted num" style="flex-shrink:0; font-size:11px">{{ formatDateTime(lg.createdAt) }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
 
     <Lightbox :image="previewImg" @close="previewImg = null" />
     <div v-if="shareToast" class="toast success" style="z-index:1300; top:auto; right:auto; bottom:24px; left:50%; transform:translateX(-50%)">{{ shareToast }}</div>

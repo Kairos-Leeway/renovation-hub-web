@@ -113,15 +113,25 @@ function hasKey(key) {
               <XCircle :size="compact ? 10 : 11" /> 不通过
             </button>
           </template>
-          <button
-            v-else
-            type="button"
-            class="ack-undo-btn"
-            :disabled="pendingKey === `${item.id}:ACCEPTED`"
-            @click="emit('cancel-accept', item)"
-          >
-            撤回申请
-          </button>
+          <template v-else>
+            <button
+              type="button"
+              class="ack-tag-btn ack-c-amber"
+              :class="{ 'is-xs': compact }"
+              title="补充/修改验收单据或批量上传验收照片"
+              @click="emit('request-accept', item)"
+            >
+              单据/照片<template v-if="item.acceptFiles?.length"> ({{ item.acceptFiles.length }})</template>
+            </button>
+            <button
+              type="button"
+              class="ack-undo-btn"
+              :disabled="pendingKey === `${item.id}:ACCEPTED`"
+              @click="emit('cancel-accept', item)"
+            >
+              撤回
+            </button>
+          </template>
         </template>
 
         <template v-else-if="isRejected">
