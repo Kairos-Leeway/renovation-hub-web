@@ -1,11 +1,12 @@
 <script setup>
 import { ref, computed } from 'vue'
-import { Plus, Search, Pencil, Trash2, Image as ImageIcon, Settings2, FileSpreadsheet, FileText, FileCode, Paperclip, ExternalLink, Maximize2, Minimize2 } from 'lucide-vue-next'
+import { Plus, Search, Pencil, Trash2, Image as ImageIcon, Settings2, FileSpreadsheet, FileText, FileCode, Paperclip, ExternalLink, Maximize2, Minimize2, Pin } from 'lucide-vue-next'
 import { fmtMoney, fmtDiff, fileUrl } from '../api.js'
-import { getAllTemplateColumns, getColRawValue, resolveCellHref, formatLinkLabel, parseExtra, formatExtraValue, statusBadgeClass } from '../templateUtils.js'
+import { getAllTemplateColumns, getColRawValue, resolveCellHref, formatLinkLabel, parseExtra, formatExtraValue, statusBadgeClass, sortRecentFirst } from '../templateUtils.js'
 import { useColResize } from '../useColResize.js'
 import ColSettingsPopover from './ColSettingsPopover.vue'
 import ItemDetailModal from './ItemDetailModal.vue'
+import ItemCollabBar from './ItemCollabBar.vue'
 
 const props = defineProps({
   groupCode: { type: String, default: 'EXT_COST' },
@@ -15,7 +16,7 @@ const props = defineProps({
   template: { type: Object, default: null },
   highlightId: { type: Number, default: null }
 })
-const emit = defineEmits(['add', 'edit', 'delete', 'preview', 'manage-cats', 'quick-price'])
+const emit = defineEmits(['add', 'edit', 'delete', 'preview', 'manage-cats', 'quick-price', 'collab', 'clear-collab', 'approve-accept', 'reject-accept', 'pin'])
 
 const customCols = computed(() => getAllTemplateColumns(props.template))
 const customColKeys = computed(() => new Set(customCols.value.map(c => c.key)))
@@ -75,11 +76,16 @@ const catOptions = computed(() => {
   return ['全部', ...Array.from(new Set([...fromDb, ...fromItems]))]
 })
 
-const detailItem = ref(null)
+const collabFilter = ref('ALL') // ALL | PENDING | PINNED | APPROVED
+const detailItemId = ref(null)
+const detailItem = computed(() => (detailItemId.value ? props.items.find(x => x.id === detailItemId.value) || null : null))
 function onRowClick(e, it) {
   if (e.target.closest('button, a, input, select, textarea, .col-resize-handle')) return
-  detailItem.value = it
+  detailItemId.value = it.id
 }
+const pendingAcceptCount = computed(() => props.items.filter(i => String(i.acceptState || '').toUpperCase() === 'PENDING').length)
+const pinnedCount = computed(() => props.items.filter(i => i.isPinned).length)
+const approvedCount = computed(() => props.items.filter(i => String(i.acceptState || '').toUpperCase() === 'APPROVED').length)
 function getHref(col, rawVal) {
   return resolveCellHref(col, rawVal)
 }
@@ -92,14 +98,18 @@ const quickEditField = ref('unitPrice')
 const quickEditVal = ref('')
 
 const filtered = computed(() => {
-  return props.items.filter(it => {
+  const list = props.items.filter(it => {
     if (activeCat.value !== '全部' && it.category !== activeCat.value) return false
+    if (collabFilter.value === 'PENDING' && String(it.acceptState || '').toUpperCase() !== 'PENDING') return false
+    if (collabFilter.value === 'PINNED' && !it.isPinned) return false
+    if (collabFilter.value === 'APPROVED' && String(it.acceptState || '').toUpperCase() !== 'APPROVED') return false
     if (keyword.value.trim()) {
       const kw = keyword.value.trim().toLowerCase()
       return [it.name, it.model, it.location, it.remark, it.vendorNote].some(v => (v || '').toLowerCase().includes(kw))
     }
     return true
   })
+  return sortRecentFirst(list, 0)
 })
 
 const totalEffective = computed(() => filtered.value.reduce((s, it) => s + Number(it.effectiveTotal || 0), 0))
@@ -175,6 +185,19 @@ function commitQuickEdit(it) {
       </div>
     </div>
 
+    <div class="chips" style="margin-bottom:4px; flex-shrink:0">
+      <span class="small muted" style="align-self:center; margin-right:2px">协作：</span>
+      <button class="chip" :class="{ active: collabFilter === 'ALL' }" @click="collabFilter = 'ALL'">全部</button>
+      <button
+        class="chip"
+        :class="{ active: collabFilter === 'PENDING' }"
+        :style="pendingAcceptCount > 0 && collabFilter !== 'PENDING' ? 'border-color:#f59e0b; background:#fffbeb; color:#b45309; font-weight:700' : ''"
+        @click="collabFilter = 'PENDING'"
+      >待验收审批 ({{ pendingAcceptCount }})</button>
+      <button class="chip" :class="{ active: collabFilter === 'PINNED' }" @click="collabFilter = 'PINNED'">已置顶 ({{ pinnedCount }})</button>
+      <button class="chip" :class="{ active: collabFilter === 'APPROVED' }" @click="collabFilter = 'APPROVED'">已验收 ({{ approvedCount }})</button>
+    </div>
+
     <div class="card table-card-fill" :class="{ 'table-fullscreen': isFullscreen }">
       <div v-if="isFullscreen" class="table-fs-bar">
         <span>{{ groupName }}（{{ filtered.length }} 项）</span>
@@ -225,13 +248,30 @@ function commitQuickEdit(it) {
               :key="it.id"
               :data-item-id="it.id"
               class="row-clickable"
-              :class="{ 'locate-highlight': highlightId === it.id }"
+              :class="{ 'row-pinned': it.isPinned, 'row-accept-pending': it.acceptState === 'PENDING', 'row-accept-approved': it.acceptState === 'APPROVED', 'locate-highlight': highlightId === it.id }"
               @click="onRowClick($event, it)"
             >
               <td v-if="isColVisible('category')"><span class="badge badge-slate">{{ it.category }}</span></td>
               <td v-if="isColVisible('location')" class="muted">{{ it.location }}</td>
-              <td v-if="isColVisible('name')">
-                <div class="bold">{{ it.name }}</div>
+              <td v-if="isColVisible('name')" style="min-width:210px">
+                <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap">
+                  <span v-if="it.isPinned" class="pin-badge" style="padding:1px 6px; font-size:10px"><Pin :size="9" /> 置顶</span>
+                  <span class="bold">{{ it.name }}</span>
+                  <button type="button" class="pin-btn" :class="{ 'is-pinned': it.isPinned }" style="padding:1px 6px; font-size:10px" @click.stop="$emit('pin', it, !it.isPinned)">
+                    <Pin :size="9" /> {{ it.isPinned ? '取消' : '置顶' }}
+                  </button>
+                </div>
+                <div style="margin-top:4px" @click.stop>
+                  <ItemCollabBar
+                    :item="it"
+                    mode="owner"
+                    :compact="true"
+                    @toggle="(item, k, chk) => $emit('collab', item, k, chk)"
+                    @clear="item => $emit('clear-collab', item)"
+                    @approve-accept="item => $emit('approve-accept', item)"
+                    @reject-accept="item => $emit('reject-accept', item)"
+                  />
+                </div>
               </td>
               <td v-if="showAttachCol && isColVisible('attachments')" style="min-width:140px; max-width:260px">
                 <div v-if="it.attachments && it.attachments.length" style="display:flex; flex-direction:column; gap:4px">
@@ -340,10 +380,17 @@ function commitQuickEdit(it) {
       :visible="Boolean(detailItem)"
       :item="detailItem"
       :template="template"
-      @close="detailItem = null"
+      :allow-ack="true"
+      collab-mode="owner"
+      @close="detailItemId = null"
       @preview="att => $emit('preview', att)"
-      @edit="it => { detailItem = null; $emit('edit', it) }"
-      @delete="it => { detailItem = null; $emit('delete', it) }"
+      @edit="it => { detailItemId = null; $emit('edit', it) }"
+      @delete="it => { detailItemId = null; $emit('delete', it) }"
+      @ack="(item, k, chk) => $emit('collab', item, k, chk)"
+      @unack="item => $emit('clear-collab', item)"
+      @approve-accept="item => $emit('approve-accept', item)"
+      @reject-accept="item => $emit('reject-accept', item)"
+      @pin="(item, p) => $emit('pin', item, p)"
     />
   </div>
 </template>

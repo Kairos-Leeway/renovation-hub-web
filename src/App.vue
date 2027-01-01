@@ -173,6 +173,16 @@ async function handleApplyDefaultStages() {
   }
 }
 
+const pendingAcceptByGroup = computed(() => {
+  const map = {}
+  for (const it of allItems.value) {
+    if (String(it.acceptState || '').toUpperCase() === 'PENDING') {
+      map[it.itemGroup] = (map[it.itemGroup] || 0) + 1
+    }
+  }
+  return map
+})
+
 const navItems = computed(() => {
   const dynamic = groups.value.map(g => ({
     id: 'grp:' + g.code,
@@ -180,14 +190,15 @@ const navItems = computed(() => {
     label: g.name.slice(0, 4),
     full: g.name,
     viewType: g.viewType || 'TABLE',
+    pendingCount: pendingAcceptByGroup.value[g.code] || 0,
     icon: resolveMenuIcon(g.icon, g.viewType)
   }))
   return [
-    { id: 'dash', label: '总览', full: '预算总览', icon: LayoutDashboard },
+    { id: 'dash', label: '总览', full: '预算总览', pendingCount: 0, icon: LayoutDashboard },
     ...dynamic,
-    { id: 'docs', label: '文档', full: '文档与图纸', icon: FolderOpen },
-    { id: 'ai', label: 'AI 助手', full: 'AI 助手', icon: Sparkles },
-    { id: 'report', label: 'PDF', full: '变更与 PDF', icon: FileText }
+    { id: 'docs', label: '文档', full: '文档与图纸', pendingCount: 0, icon: FolderOpen },
+    { id: 'ai', label: 'AI 助手', full: 'AI 助手', pendingCount: 0, icon: Sparkles },
+    { id: 'report', label: 'PDF', full: '变更与 PDF', pendingCount: 0, icon: FileText }
   ]
 })
 
@@ -449,6 +460,76 @@ async function handleQuickPrice(item, field, value) {
   }
 }
 
+function replaceItemLocal(updated) {
+  if (!updated?.id) return
+  allItems.value = allItems.value.map(x => (x.id === updated.id ? updated : x))
+}
+
+async function handleOwnerCollab(item, statusKey, checked, silent = false) {
+  if (!item?.id) return
+  try {
+    const updated = await api.toggleItemCollab(item.id, { status: statusKey, checked })
+    replaceItemLocal(updated)
+    if (!silent) {
+      const labelMap = { SEEN: '已查看', CONFIRMED: '已确认', DONE: '已实施' }
+      notify(checked ? `已同步「${item.name}」为「${labelMap[statusKey] || statusKey}」` : `已取消「${item.name}」的「${labelMap[statusKey] || statusKey}」`, 'success')
+    }
+  } catch (e) {
+    if (!silent) notify(e.message, 'error')
+  }
+}
+
+async function handleOwnerClearCollab(item) {
+  if (!item?.id) return
+  try {
+    const updated = await api.clearItemCollab(item.id)
+    replaceItemLocal(updated)
+    notify(`已清空「${item.name}」的协作状态标记`, 'success')
+  } catch (e) {
+    notify(e.message, 'error')
+  }
+}
+
+async function handleOwnerApproveAccept(item) {
+  if (!item?.id) return
+  const ok = await askConfirm(
+    `确定将「${item.name}」标记为【验收通过】吗？通过后将锁定状态，任何人都无法再修改状态。`,
+    { title: '确认验收通过', confirmText: '通过并锁定' }
+  )
+  if (!ok) return
+  try {
+    const updated = await api.decideItemAcceptance(item.id, { action: 'APPROVE', note: '甲方确认验收通过' })
+    replaceItemLocal(updated)
+    notify(`「${item.name}」已验收通过并锁定`, 'success')
+  } catch (e) {
+    notify(e.message, 'error')
+  }
+}
+
+async function handleOwnerRejectAccept(item) {
+  if (!item?.id) return
+  const reason = window.prompt(`填写「${item.name}」验收不通过的原因（选填）：`, '')
+  if (reason === null) return
+  try {
+    const updated = await api.decideItemAcceptance(item.id, { action: 'REJECT', note: reason.trim() })
+    replaceItemLocal(updated)
+    notify(`已驳回「${item.name}」验收申请`, 'success')
+  } catch (e) {
+    notify(e.message, 'error')
+  }
+}
+
+async function handleOwnerTogglePin(item, pinned) {
+  if (!item?.id) return
+  try {
+    const updated = await api.setItemPin(item.id, Boolean(pinned))
+    replaceItemLocal(updated)
+    notify(pinned ? `已置顶「${item.name}」` : `已取消置顶「${item.name}」`, 'success')
+  } catch (e) {
+    notify(e.message, 'error')
+  }
+}
+
 async function handleDelete(item) {
   if (!(await askConfirm(`确定删除「${item.name}」吗？相关图片也会一并移除。`, { title: '删除项目', danger: true, confirmText: '删除' }))) return
   try {
@@ -509,6 +590,11 @@ onMounted(async () => {
   viewersPollTimer = setInterval(() => {
     if (!document.hidden && currentUser.value && !shareToken.value) {
       fetchShareViewers()
+      if (activeHouseId.value) {
+        api.listItems({ houseId: activeHouseId.value }).then(list => {
+          if (Array.isArray(list)) allItems.value = list
+        }).catch(() => {})
+      }
     }
   }, 15_000)
 })
@@ -586,10 +672,12 @@ onUnmounted(() => {
             :key="item.id"
             class="dock-nav-btn"
             :class="{ active: activeTab === item.id }"
+            style="position:relative"
             @click="activeTab = item.id; houseMenuOpen = false; spendPopoverOpen = false; userMenuOpen = false"
           >
             <component :is="item.icon" :size="15" />
             <span>{{ item.full }}</span>
+            <span v-if="item.pendingCount > 0" class="dock-pending-badge num" :title="`${item.pendingCount} 项待验收审批`">{{ item.pendingCount }}</span>
           </button>
         </nav>
 
@@ -827,6 +915,11 @@ onUnmounted(() => {
           @manage-cats="openManageCats"
           @quick-price="handleQuickPrice"
           @preview="img => previewImg = img"
+          @collab="handleOwnerCollab"
+          @clear-collab="handleOwnerClearCollab"
+          @approve-accept="handleOwnerApproveAccept"
+          @reject-accept="handleOwnerRejectAccept"
+          @pin="handleOwnerTogglePin"
         />
         <ExtCostView
           v-else
@@ -843,6 +936,11 @@ onUnmounted(() => {
           @manage-cats="openManageCats"
           @quick-price="handleQuickPrice"
           @preview="img => previewImg = img"
+          @collab="handleOwnerCollab"
+          @clear-collab="handleOwnerClearCollab"
+          @approve-accept="handleOwnerApproveAccept"
+          @reject-accept="handleOwnerRejectAccept"
+          @pin="handleOwnerTogglePin"
         />
       </template>
       <DocView

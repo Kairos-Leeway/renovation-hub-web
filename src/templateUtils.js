@@ -104,16 +104,19 @@ export function isRecentlyUpdated(item, days = RECENT_DAYS) {
 
 export function sortRecentFirst(items, days = RECENT_DAYS, isRecentFn = null) {
   if (!Array.isArray(items)) return []
-  if (!days || days <= 0) return items
-  const check = typeof isRecentFn === 'function' ? isRecentFn : (it => isRecentlyUpdated(it, days))
+  const check = typeof isRecentFn === 'function' ? isRecentFn : (it => (days > 0 ? isRecentlyUpdated(it, days) : false))
   return items
     .map((item, idx) => ({
       item,
       idx,
+      pinned: Boolean(item?.isPinned),
+      acceptPending: String(item?.acceptState || '').toUpperCase() === 'PENDING',
       recent: Boolean(check(item)),
       ms: parseUpdatedAt(item?.updatedAt)
     }))
     .sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1
+      if (a.acceptPending !== b.acceptPending) return a.acceptPending ? -1 : 1
       if (a.recent !== b.recent) return a.recent ? -1 : 1
       if (a.recent && b.recent && b.ms !== a.ms) return b.ms - a.ms
       return a.idx - b.idx

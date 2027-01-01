@@ -1,10 +1,11 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { Lock, Image as ImageIcon, ExternalLink, Search, LayoutGrid, List, FileSpreadsheet, FileText, FileCode, Paperclip, Clock, X, FolderOpen, Eye, Download, Navigation, Link2, Check, Undo2, RefreshCw, BellRing, KeyRound, LogOut, User } from 'lucide-vue-next'
+import { Lock, Image as ImageIcon, ExternalLink, Search, LayoutGrid, List, FileSpreadsheet, FileText, FileCode, Paperclip, Clock, X, FolderOpen, Eye, Download, Navigation, Link2, Check, Undo2, RefreshCw, BellRing, KeyRound, LogOut, User, Pin } from 'lucide-vue-next'
 import { api, fmtMoney, fmtDiff, fileUrl, downloadUrl } from '../api.js'
 import { getListColumns, getColRawValue, isNativeFieldKey, resolveCellHref, formatLinkLabel, formatExtraValue, statusBadgeClass, isRecentlyUpdated, sortRecentFirst, formatDateTime, formatRelativeTime, RECENT_DAYS } from '../templateUtils.js'
 import Lightbox from './Lightbox.vue'
 import ItemDetailModal from './ItemDetailModal.vue'
+import ItemCollabBar from './ItemCollabBar.vue'
 import StageStepper from './StageStepper.vue'
 
 const props = defineProps({
@@ -182,6 +183,10 @@ async function locateDocItem(doc) {
 function onRowClick(e, it) {
   if (e.target.closest('button, a, input, select, textarea, .col-resize-handle')) return
   detailItem.value = it
+  // 点击卡片/行弹出详情弹窗时，自动标记为「已查看」（已验收锁定则不改动）
+  if (it && !hasAckStatus(it, 'SEEN') && String(it.acceptState || '').toUpperCase() !== 'APPROVED') {
+    ackItem(it, 'SEEN', true, true)
+  }
 }
 
 function getHref(col, rawVal) {
@@ -206,13 +211,15 @@ const ackStatuses = computed(() =>
 )
 const itemAck = (it) => (it ? (data.value?.itemAcks?.[String(it.id)] || null) : null)
 const itemAckSet = (it) => {
-  const a = itemAck(it)
-  if (!a || a.isStale) return new Set()
-  const arr = a.statuses?.length ? a.statuses : (a.status ? [a.status] : [])
-  return new Set(arr)
+  const set = new Set()
+  if (!it) return set
+  const cmap = it.collabStatuses || {}
+  for (const k of Object.keys(cmap)) set.add(k)
+  if (String(it.acceptState || '').toUpperCase() === 'APPROVED') set.add('ACCEPTED')
+  return set
 }
 const hasAckStatus = (it, key) => itemAckSet(it).has(key)
-const isItemAcked = (it) => itemAckSet(it).size > 0
+const isItemAcked = (it) => itemAckSet(it).size > 0 || String(it?.acceptState || '').toUpperCase() === 'PENDING'
 const isItemRecent = (it) => isRecentlyUpdated(it, recentDays.value) && !isItemAcked(it)
 
 // 多状态筛选（missing = 未完成，has = 已完成，支持多选 AND 组合）
@@ -305,13 +312,39 @@ function showShareToast(msg) {
   shareToastTimer = setTimeout(() => { shareToast.value = '' }, 2600)
 }
 
-async function ackItem(it, statusKey, checkedArg = undefined) {
+function syncItemCollabFromAck(itemId, res) {
+  if (!data.value?.items) return
+  const nextItems = data.value.items.map(x => {
+    if (x.id !== itemId) return x
+    return {
+      ...x,
+      collabStatuses: res?.statusTimes || {},
+      acceptState: res?.acceptState ?? null,
+      acceptNote: res?.acceptNote ?? null,
+      acceptUpdatedAt: res?.acceptUpdatedAt ?? null,
+      acceptUpdatedBy: res?.acceptUpdatedBy ?? null
+    }
+  })
+  const nextAcks = { ...(data.value.itemAcks || {}) }
+  if (!res || res.cleared) delete nextAcks[String(itemId)]
+  else nextAcks[String(itemId)] = res
+  data.value = { ...data.value, items: nextItems, itemAcks: nextAcks }
+  if (detailItem.value?.id === itemId) {
+    detailItem.value = nextItems.find(x => x.id === itemId) || detailItem.value
+  }
+}
+
+async function ackItem(it, statusKey, checkedArg = undefined, silent = false) {
   if (!it?.id) return
+  if (String(it.acceptState || '').toUpperCase() === 'APPROVED') {
+    if (!silent) showShareToast('该事项已验收通过并锁定，无法再修改状态')
+    return
+  }
   const currentlyActive = hasAckStatus(it, statusKey)
   const checked = typeof checkedArg === 'boolean' ? checkedArg : !currentlyActive
   const opKey = `${it.id}:${statusKey}`
   if (ackPendingKey.value === opKey) return
-  ackPendingKey.value = opKey
+  if (!silent) ackPendingKey.value = opKey
   const stDef = ackStatuses.value.find(s => s.key === statusKey)
   const stLabel = stDef?.label || statusKey
   try {
@@ -321,37 +354,100 @@ async function ackItem(it, statusKey, checkedArg = undefined) {
       checked,
       visitorName: visitorName.value
     }, shareAuthToken.value)
-    if (data.value) {
-      const nextAcks = { ...(data.value.itemAcks || {}) }
-      if (res?.cleared || !(res?.statuses?.length)) {
-        delete nextAcks[String(it.id)]
-      } else {
-        nextAcks[String(it.id)] = res
-      }
-      data.value = { ...data.value, itemAcks: nextAcks }
+    syncItemCollabFromAck(it.id, res)
+    if (!silent) {
+      showShareToast(checked ? `已标记「${it.name}」为「${stLabel}」` : `已取消「${it.name}」的「${stLabel}」标记`)
     }
-    showShareToast(checked ? `已标记「${it.name}」为「${stLabel}」` : `已取消「${it.name}」的「${stLabel}」标记`)
     if (checked) {
       liveChanges.value = liveChanges.value.filter(c => c.itemId !== it.id)
     }
     api.getPublicShareVersion(props.token, activeCode.value, shareAuthToken.value, visitorName.value).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
   } catch (e) {
-    showShareToast(e.message || '标记失败')
+    if (!silent) showShareToast(e.message || '标记失败')
+  } finally {
+    if (!silent) ackPendingKey.value = ''
+  }
+}
+
+async function requestAcceptItem(it) {
+  if (!it?.id || String(it.acceptState || '').toUpperCase() === 'APPROVED') return
+  const noteInput = window.prompt(`为「${it.name}」提交验收申请（选填说明，如已完成现场自检）：`, it.acceptNote || '')
+  if (noteInput === null) return
+  ackPendingKey.value = `${it.id}:ACCEPTED`
+  try {
+    const res = await api.ackPublicShareItem(props.token, {
+      itemId: it.id,
+      action: 'REQUEST_ACCEPT',
+      status: 'ACCEPTED',
+      checked: true,
+      note: noteInput.trim(),
+      visitorName: visitorName.value
+    }, shareAuthToken.value)
+    syncItemCollabFromAck(it.id, res)
+    showShareToast(`已提交「${it.name}」验收申请，等待甲方审核`)
+    api.getPublicShareVersion(props.token, activeCode.value, shareAuthToken.value, visitorName.value).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
+  } catch (e) {
+    showShareToast(e.message || '提交申请失败')
   } finally {
     ackPendingKey.value = ''
   }
 }
 
+async function cancelAcceptItem(it) {
+  if (!it?.id) return
+  ackPendingKey.value = `${it.id}:ACCEPTED`
+  try {
+    const res = await api.ackPublicShareItem(props.token, {
+      itemId: it.id,
+      action: 'CANCEL_ACCEPT',
+      status: 'ACCEPTED',
+      checked: false,
+      visitorName: visitorName.value
+    }, shareAuthToken.value)
+    syncItemCollabFromAck(it.id, res)
+    showShareToast(`已撤回「${it.name}」的验收申请`)
+    api.getPublicShareVersion(props.token, activeCode.value, shareAuthToken.value, visitorName.value).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
+  } catch (e) {
+    showShareToast(e.message || '撤回失败')
+  } finally {
+    ackPendingKey.value = ''
+  }
+}
+
+async function togglePinItem(it, pinned) {
+  if (!it?.id) return
+  try {
+    const res = await api.pinPublicShareItem(props.token, {
+      itemId: it.id,
+      pinned,
+      visitorName: visitorName.value
+    }, shareAuthToken.value)
+    if (data.value?.items) {
+      const nextItems = data.value.items.map(x =>
+        x.id === it.id ? { ...x, isPinned: Boolean(res?.isPinned), pinnedBy: res?.pinnedBy || null } : x
+      )
+      data.value = { ...data.value, items: nextItems }
+      if (detailItem.value?.id === it.id) {
+        detailItem.value = nextItems.find(x => x.id === it.id) || detailItem.value
+      }
+    }
+    showShareToast(pinned ? `已置顶「${it.name}」` : `已取消置顶「${it.name}」`)
+    api.getPublicShareVersion(props.token, activeCode.value, shareAuthToken.value, visitorName.value).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
+  } catch (e) {
+    showShareToast(e.message || '置顶操作失败')
+  }
+}
+
 async function unackItem(it) {
   if (!it?.id || ackPendingKey.value) return
+  if (String(it.acceptState || '').toUpperCase() === 'APPROVED') {
+    showShareToast('该事项已验收通过并锁定，无法清空状态')
+    return
+  }
   ackPendingKey.value = `${it.id}:CLEAR`
   try {
-    await api.unackPublicShareItem(props.token, it.id, shareAuthToken.value)
-    if (data.value && data.value.itemAcks) {
-      const nextAcks = { ...data.value.itemAcks }
-      delete nextAcks[String(it.id)]
-      data.value = { ...data.value, itemAcks: nextAcks }
-    }
+    await api.unackPublicShareItem(props.token, it.id, shareAuthToken.value, visitorName.value)
+    syncItemCollabFromAck(it.id, { statusTimes: {}, acceptState: null, acceptNote: null, cleared: true })
     showShareToast(`已清空「${it.name}」的状态标记`)
     api.getPublicShareVersion(props.token, activeCode.value, shareAuthToken.value, visitorName.value).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
   } catch (e) {
@@ -1097,14 +1193,25 @@ onUnmounted(() => {
           </div>
         </div>
         <div v-else class="device-grid" style="grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:14px">
-        <div v-for="it in activeItems" :key="it.id" :data-item-id="it.id" class="device-card row-clickable" :class="{ 'card-recent': isItemRecent(it), 'locate-highlight': highlightItemId === it.id }" style="padding:18px; gap:12px" @click="onRowClick($event, it)">
+        <div v-for="it in activeItems" :key="it.id" :data-item-id="it.id" class="device-card row-clickable" :class="{ 'card-pinned': it.isPinned, 'card-accept-pending': it.acceptState === 'PENDING', 'card-accept-approved': it.acceptState === 'APPROVED', 'card-recent': !it.isPinned && it.acceptState !== 'PENDING' && it.acceptState !== 'APPROVED' && isItemRecent(it), 'locate-highlight': highlightItemId === it.id }" style="padding:18px; gap:12px" @click="onRowClick($event, it)">
           <div class="device-card-head">
             <div style="min-width:0; flex:1">
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px">
-                <span v-if="isItemRecent(it)" class="recent-badge"><span class="recent-dot" /> {{ itemAck(it)?.isStale ? '有新修改' : `近${recentDays}天更新` }}</span>
+                <span v-if="it.isPinned" class="pin-badge"><Pin :size="10" /> 已置顶<template v-if="it.pinnedBy"> · {{ it.pinnedBy }}</template></span>
+                <span v-if="isItemRecent(it)" class="recent-badge"><span class="recent-dot" /> {{ `近${recentDays}天更新` }}</span>
                 <span v-if="canSee('location') && it.location" class="badge badge-blue">{{ it.location }}</span>
                 <span v-if="canSee('category') && it.category" class="badge badge-slate">{{ it.category }}</span>
                 <span v-if="showCardStatus && it.status" :class="statusBadgeClass(it.status)">{{ it.status }}</span>
+                <button
+                  type="button"
+                  class="pin-btn"
+                  :class="{ 'is-pinned': it.isPinned }"
+                  style="margin-left:auto"
+                  :title="it.isPinned ? '取消置顶' : '手动置顶此项'"
+                  @click.stop="togglePinItem(it, !it.isPinned)"
+                >
+                  <Pin :size="11" /> {{ it.isPinned ? '取消置顶' : '置顶' }}
+                </button>
               </div>
               <div class="device-name" style="font-size:16px; line-height:1.4">{{ it.name }}</div>
               <div v-if="it.updatedAt" class="meta-updated" :class="{ 'is-recent': isItemRecent(it) }" :title="'最近修改：' + formatDateTime(it.updatedAt)">
@@ -1161,25 +1268,16 @@ onUnmounted(() => {
           </div>
 
           <div v-if="ackStatuses.length" class="ack-bar" :class="{ 'is-acked': isItemAcked(it) }" @click.stop>
-            <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center; flex:1">
-              <button
-                v-for="st in ackStatuses"
-                :key="st.key"
-                type="button"
-                class="ack-tag-btn"
-                :class="['ack-c-' + (st.color || 'blue'), { 'is-active': hasAckStatus(it, st.key) }]"
-                :disabled="ackPendingKey === `${it.id}:${st.key}`"
-                :title="hasAckStatus(it, st.key) ? `已标记「${st.label}」，点击取消` : `点击标记「${st.label}」（保留其他状态）`"
-                @click="ackItem(it, st.key)"
-              >
-                <Check v-if="hasAckStatus(it, st.key)" :size="11" />
-                <span>{{ st.label }}</span>
-              </button>
-            </div>
-            <button v-if="isItemAcked(it)" type="button" class="ack-undo-btn" :disabled="Boolean(ackPendingKey)" title="清空该项全部状态标记" @click="unackItem(it)">
-              <Undo2 :size="11" /> 清空
-            </button>
-            <span v-else-if="itemAck(it)?.isStale" class="small" style="color:#b45309; font-weight:600">待重核</span>
+            <ItemCollabBar
+              :item="it"
+              mode="share"
+              :ack-statuses="ackStatuses"
+              :pending-key="ackPendingKey"
+              @toggle="(item, k, chk) => ackItem(item, k, chk)"
+              @clear="item => unackItem(item)"
+              @request-accept="item => requestAcceptItem(item)"
+              @cancel-accept="item => cancelAcceptItem(item)"
+            />
           </div>
         </div>
         </div>
@@ -1211,30 +1309,33 @@ onUnmounted(() => {
             </thead>
             <Transition name="chip-swap" mode="out-in">
           <tbody :key="activeCode">
-              <tr v-for="(it, idx) in activeItems" :key="it.id" :data-item-id="it.id" class="row-clickable" :class="{ 'row-recent': isItemRecent(it), 'locate-highlight': highlightItemId === it.id }" :style="!isItemRecent(it) && idx % 2 === 1 ? 'background:#fafcff' : ''" @click="onRowClick($event, it)">
+              <tr v-for="(it, idx) in activeItems" :key="it.id" :data-item-id="it.id" class="row-clickable" :class="{ 'row-pinned': it.isPinned, 'row-accept-pending': it.acceptState === 'PENDING', 'row-accept-approved': it.acceptState === 'APPROVED', 'row-recent': !it.isPinned && isItemRecent(it), 'locate-highlight': highlightItemId === it.id }" :style="!it.isPinned && !isItemRecent(it) && idx % 2 === 1 ? 'background:#fafcff' : ''" @click="onRowClick($event, it)">
                 <td v-if="canSee('category')" style="white-space:nowrap"><span class="badge badge-slate">{{ it.category }}</span></td>
                 <td v-if="canSee('location')" class="muted" style="white-space:nowrap">{{ it.location }}</td>
-                <td style="min-width:190px; max-width:280px; line-height:1.45">
+                <td style="min-width:210px; max-width:300px; line-height:1.45">
                   <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
+                    <span v-if="it.isPinned" class="pin-badge" style="padding:1px 6px; font-size:10px"><Pin :size="9" /> 置顶</span>
                     <span style="font-weight:600; color:#0f172a">{{ it.name }}</span>
-                    <span v-if="isItemRecent(it)" class="recent-badge"><span class="recent-dot" /> {{ itemAck(it)?.isStale ? '有新修改' : `近${recentDays}天` }}</span>
+                    <span v-if="isItemRecent(it)" class="recent-badge"><span class="recent-dot" /> {{ `近${recentDays}天` }}</span>
+                    <button type="button" class="pin-btn" :class="{ 'is-pinned': it.isPinned }" style="padding:1px 6px; font-size:10px" @click.stop="togglePinItem(it, !it.isPinned)">
+                      <Pin :size="9" /> {{ it.isPinned ? '取消' : '置顶' }}
+                    </button>
                   </div>
                   <div v-if="it.updatedAt" class="meta-updated" :class="{ 'is-recent': isItemRecent(it) }" :title="'最近修改：' + formatDateTime(it.updatedAt)">
                     <Clock :size="11" /> {{ formatRelativeTime(it.updatedAt) }}
                   </div>
-                  <div v-if="ackStatuses.length" style="display:flex; gap:4px; flex-wrap:wrap; margin-top:4px; align-items:center" @click.stop>
-                    <button
-                      v-for="st in ackStatuses"
-                      :key="st.key"
-                      type="button"
-                      class="ack-tag-btn is-xs"
-                      :class="['ack-c-' + (st.color || 'blue'), { 'is-active': hasAckStatus(it, st.key) }]"
-                      :disabled="ackPendingKey === `${it.id}:${st.key}`"
-                      @click="ackItem(it, st.key)"
-                    >
-                      <Check v-if="hasAckStatus(it, st.key)" :size="10" />
-                      <span>{{ st.label }}</span>
-                    </button>
+                  <div v-if="ackStatuses.length" style="margin-top:4px" @click.stop>
+                    <ItemCollabBar
+                      :item="it"
+                      mode="share"
+                      :compact="true"
+                      :ack-statuses="ackStatuses"
+                      :pending-key="ackPendingKey"
+                      @toggle="(item, k, chk) => ackItem(item, k, chk)"
+                      @clear="item => unackItem(item)"
+                      @request-accept="item => requestAcceptItem(item)"
+                      @cancel-accept="item => cancelAcceptItem(item)"
+                    />
                   </div>
                   <div v-if="showNativeRemarkSub && it.remark" class="small muted" style="margin-top:3px; line-height:1.4">{{ it.remark }}</div>
                 </td>
@@ -1311,12 +1412,17 @@ onUnmounted(() => {
       :recent-days="recentDays"
       :allow-columns="data?.allowColumns || []"
       :allow-ack="ackStatuses.length > 0"
+      collab-mode="share"
       :ack-statuses="ackStatuses"
       :ack-info="itemAck(detailItem)"
+      :pending-key="ackPendingKey"
       @close="detailItem = null"
       @preview="att => previewImg = att"
       @ack="(it, st, chk) => ackItem(it, st, chk)"
       @unack="it => unackItem(it)"
+      @pin="(it, p) => togglePinItem(it, p)"
+      @request-accept="it => requestAcceptItem(it)"
+      @cancel-accept="it => cancelAcceptItem(it)"
     />
 
     <Lightbox :image="previewImg" @close="previewImg = null" />

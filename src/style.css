@@ -1663,15 +1663,15 @@ th {
 .kpi-card:nth-child(3) { animation-delay: 0.12s; }
 .kpi-card:nth-child(4) { animation-delay: 0.17s; }
 
-/* 3. 内容卡片柔和入场 + 悬停微浮 */
+/* 3. 内容卡片柔和入场 + 悬停微浮（纯整数 translateY，杜绝 perspective/scale 导致字体模糊） */
 .device-card {
   animation: cardRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
   transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, border-color 0.2s ease;
 }
 .device-card:hover {
   z-index: 25;
-  transform: perspective(1200px) translate3d(0, -6px, 20px) scale(1.012);
-  box-shadow: 0 22px 42px -10px rgba(15, 23, 42, 0.22), 0 8px 18px -6px rgba(15, 23, 42, 0.12);
+  transform: translateY(-4px);
+  box-shadow: 0 18px 36px -8px rgba(15, 23, 42, 0.22), 0 6px 14px -4px rgba(15, 23, 42, 0.12);
   border-color: rgba(51, 65, 85, 0.56);
 }
 
@@ -2077,12 +2077,12 @@ tr.row-recent:hover {
 }
 .device-card.card-recent:hover {
   z-index: 25;
-  transform: perspective(1200px) translate3d(0, -7px, 24px) scale(1.018);
+  transform: translateY(-5px);
   border: 1.5px solid #7e22ce;
   background: linear-gradient(180deg, rgba(255, 228, 230, 0.62) 0%, rgba(243, 232, 255, 0.24) 38px, #ffffff 88px);
   box-shadow:
-    0 24px 46px -10px rgba(15, 23, 42, 0.26),
-    0 10px 24px -6px rgba(126, 34, 206, 0.28);
+    0 20px 40px -8px rgba(15, 23, 42, 0.24),
+    0 8px 20px -4px rgba(126, 34, 206, 0.24);
   animation-play-state: paused;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -2825,7 +2825,7 @@ tr.row-recent:hover {
   flex-wrap: wrap;
 }
 
-/* 可自定义多选累计状态标签（7 色系） */
+/* 可自定义多选累计状态标签（7 色系：未选中也有清晰色系区分，选中为高对比实色） */
 .ack-tag-btn {
   display: inline-flex;
   align-items: center;
@@ -2835,49 +2835,195 @@ tr.row-recent:hover {
   font-size: 11.5px;
   font-weight: 600;
   font-family: inherit;
-  border: 1px dashed #cbd5e1;
+  border: 1px solid #cbd5e1;
   background: #fff;
-  color: #64748b;
+  color: #475569;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.14s ease;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 .ack-tag-btn.is-xs {
   padding: 1.5px 7px;
   font-size: 10.5px;
 }
 .ack-tag-btn:hover:not(:disabled) {
-  border-style: solid;
-  transform: translateY(-1px);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
 }
 .ack-tag-btn:disabled {
-  opacity: 0.55;
+  opacity: 0.52;
   cursor: not-allowed;
 }
-.ack-tag-btn.ack-c-slate.is-active, .ack-tag-btn.ack-c-slate:hover:not(:disabled) {
-  border-style: solid; background: #f1f5f9; border-color: #94a3b8; color: #334155;
+/* 未选中态：各自保留鲜明的浅色描边与文字色，一眼可区分 */
+.ack-tag-btn.ack-c-slate { background: #f8fafc; border-color: #cbd5e1; color: #475569; }
+.ack-tag-btn.ack-c-blue { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
+.ack-tag-btn.ack-c-teal { background: #f0fdfa; border-color: #5eead4; color: #0f766e; }
+.ack-tag-btn.ack-c-green { background: #f0fdf4; border-color: #86efac; color: #15803d; }
+.ack-tag-btn.ack-c-amber { background: #fffbeb; border-color: #fcd34d; color: #b45309; }
+.ack-tag-btn.ack-c-purple { background: #faf5ff; border-color: #d8b4fe; color: #7e22ce; }
+.ack-tag-btn.ack-c-rose { background: #fff1f2; border-color: #fda4af; color: #be123c; }
+
+/* 选中态：实色填充 + 白字，状态对比一目了然 */
+.ack-tag-btn.ack-c-slate.is-active { background: #475569; border-color: #475569; color: #fff; }
+.ack-tag-btn.ack-c-blue.is-active { background: #2563eb; border-color: #2563eb; color: #fff; }
+.ack-tag-btn.ack-c-teal.is-active { background: #0d9488; border-color: #0d9488; color: #fff; }
+.ack-tag-btn.ack-c-green.is-active { background: #16a34a; border-color: #16a34a; color: #fff; }
+.ack-tag-btn.ack-c-amber.is-active { background: #d97706; border-color: #d97706; color: #fff; }
+.ack-tag-btn.ack-c-purple.is-active { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+.ack-tag-btn.ack-c-rose.is-active { background: #e11d48; border-color: #e11d48; color: #fff; }
+
+.ack-tag-btn.ack-c-slate:not(.is-active):hover:not(:disabled) { background: #e2e8f0; border-color: #94a3b8; }
+.ack-tag-btn.ack-c-blue:not(.is-active):hover:not(:disabled) { background: #dbeafe; border-color: #3b82f6; }
+.ack-tag-btn.ack-c-teal:not(.is-active):hover:not(:disabled) { background: #ccfbf1; border-color: #14b8a6; }
+.ack-tag-btn.ack-c-green:not(.is-active):hover:not(:disabled) { background: #dcfce7; border-color: #22c55e; }
+.ack-tag-btn.ack-c-amber:not(.is-active):hover:not(:disabled) { background: #fef3c7; border-color: #f59e0b; }
+.ack-tag-btn.ack-c-purple:not(.is-active):hover:not(:disabled) { background: #f3e8ff; border-color: #a855f7; }
+.ack-tag-btn.ack-c-rose:not(.is-active):hover:not(:disabled) { background: #ffe4e6; border-color: #f43f5e; }
+
+/* 自动「已查看」只读状态徽章 */
+.seen-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid #cbd5e1;
+  background: #f1f5f9;
+  color: #64748b;
 }
-.ack-tag-btn.ack-c-blue.is-active, .ack-tag-btn.ack-c-blue:hover:not(:disabled) {
-  border-style: solid; background: #dbeafe; border-color: #60a5fa; color: #1d4ed8;
+.seen-pill.is-seen {
+  background: #e0e7ff;
+  border-color: #a5b4fc;
+  color: #3730a3;
 }
-.ack-tag-btn.ack-c-teal.is-active, .ack-tag-btn.ack-c-teal:hover:not(:disabled) {
-  border-style: solid; background: #ccfbf1; border-color: #2dd4bf; color: #0f766e;
+
+/* 手动置顶按钮与置顶卡片样式 */
+.pin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid #e2e8f0;
+  background: #fff;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
-.ack-tag-btn.ack-c-green.is-active, .ack-tag-btn.ack-c-green:hover:not(:disabled) {
-  border-style: solid; background: #dcfce7; border-color: #4ade80; color: #15803d;
+.pin-btn:hover {
+  border-color: #6366f1;
+  color: #4f46e5;
+  background: #eef2ff;
 }
-.ack-tag-btn.ack-c-amber.is-active, .ack-tag-btn.ack-c-amber:hover:not(:disabled) {
-  border-style: solid; background: #fef3c7; border-color: #fbbf24; color: #b45309;
+.pin-btn.is-pinned {
+  border-color: #818cf8;
+  background: #eef2ff;
+  color: #4338ca;
 }
-.ack-tag-btn.ack-c-purple.is-active, .ack-tag-btn.ack-c-purple:hover:not(:disabled) {
-  border-style: solid; background: #f3e8ff; border-color: #c084fc; color: #7e22ce;
+.pin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #4f46e5;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
 }
-.ack-tag-btn.ack-c-rose.is-active, .ack-tag-btn.ack-c-rose:hover:not(:disabled) {
-  border-style: solid; background: #ffe4e6; border-color: #fb7185; color: #be123c;
+.device-card.card-pinned {
+  border: 1.5px solid rgba(99, 102, 241, 0.55);
+  box-shadow: 0 4px 14px -4px rgba(79, 70, 229, 0.14);
 }
-.ack-tag-btn:not(.is-active):hover:not(:disabled) {
-  opacity: 0.92;
-  background: #f8fafc;
+.device-card.card-pinned:hover {
+  border-color: #4f46e5;
+}
+.device-card.card-accept-pending {
+  border: 1.5px solid rgba(245, 158, 11, 0.72);
+  background: linear-gradient(180deg, rgba(254, 243, 199, 0.45) 0%, #ffffff 60px);
+}
+.device-card.card-accept-approved {
+  border: 1.5px solid rgba(22, 163, 74, 0.42);
+  background: linear-gradient(180deg, rgba(220, 252, 231, 0.36) 0%, #ffffff 54px);
+}
+.accept-lock-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2.5px 9px;
+  border-radius: 999px;
+  background: #16a34a;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.accept-pending-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2.5px 9px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.accept-rejected-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2.5px 9px;
+  border-radius: 999px;
+  background: #e11d48;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dock-pending-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px #0f172a;
+}
+.collab-bar-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+}
+.collab-bar-wrap.is-compact {
+  gap: 4px;
+}
+tr.row-pinned > td:first-child {
+  box-shadow: inset 3px 0 0 #4f46e5;
+}
+tr.row-accept-pending > td:first-child {
+  box-shadow: inset 3px 0 0 #f59e0b;
+}
+tr.row-accept-approved > td:first-child {
+  box-shadow: inset 3px 0 0 #16a34a;
 }
 .ack-filter-bar {
   flex-shrink: 0;

@@ -2,8 +2,9 @@
 import { computed } from 'vue'
 import {
   X, Pencil, Trash2, ExternalLink, FileSpreadsheet, FileText, FileCode,
-  Image as ImageIcon, Paperclip, Clock, Check, Undo2
+  Image as ImageIcon, Paperclip, Clock, Pin
 } from 'lucide-vue-next'
+import ItemCollabBar from './ItemCollabBar.vue'
 import { fmtMoney, fmtDiff, fileUrl } from '../api.js'
 import {
   getAllTemplateColumns,
@@ -27,18 +28,19 @@ const props = defineProps({
   recentDays: { type: Number, default: 7 },
   allowColumns: { type: Array, default: () => [] },
   allowAck: { type: Boolean, default: false },
+  collabMode: { type: String, default: 'share' }, // 'owner' | 'share'
   ackStatuses: { type: Array, default: () => [] },
-  ackInfo: { type: Object, default: null }
+  ackInfo: { type: Object, default: null },
+  pendingKey: { type: String, default: '' }
 })
 
-const emit = defineEmits(['close', 'edit', 'delete', 'preview', 'ack', 'unack'])
+const emit = defineEmits(['close', 'edit', 'delete', 'preview', 'ack', 'unack', 'pin', 'request-accept', 'cancel-accept', 'approve-accept', 'reject-accept'])
 
 const activeAckSet = computed(() => {
-  if (!props.ackInfo || props.ackInfo.isStale) return new Set()
-  const arr = props.ackInfo.statuses?.length
-    ? props.ackInfo.statuses
-    : (props.ackInfo.status ? [props.ackInfo.status] : [])
-  return new Set(arr)
+  const map = props.item?.collabStatuses || {}
+  const set = new Set(Object.keys(map))
+  if (props.item?.acceptState === 'APPROVED') set.add('ACCEPTED')
+  return set
 })
 const isItemWithinRecent = computed(() => props.showRecent && isRecentlyUpdated(props.item, props.recentDays))
 const isAckValid = computed(() => activeAckSet.value.size > 0)
@@ -139,16 +141,10 @@ function displayColValue(col) {
       <div class="modal-head" style="align-items:flex-start; gap:12px">
         <div style="min-width:0; flex:1">
           <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center">
+            <span v-if="item.isPinned" class="pin-badge">
+              <Pin :size="10" /> 已置顶<template v-if="item.pinnedBy"> · {{ item.pinnedBy }}</template>
+            </span>
             <span v-if="isPendingRecent" class="recent-badge"><span class="recent-dot" /> 近{{ recentDays }}天更新 · {{ formatRelativeTime(item.updatedAt) }}</span>
-            <template v-else-if="allowAck && isAckValid">
-              <span
-                v-for="st in ackStatuses.filter(s => activeAckSet.has(s.key))"
-                :key="st.key"
-                class="ack-tag-btn is-active is-xs"
-                :class="'ack-c-' + (st.color || 'blue')"
-                style="cursor:default"
-              ><Check :size="10" /> {{ st.label }}</span>
-            </template>
             <span v-if="canSee('category') && item.category" class="badge badge-slate">{{ item.category }}</span>
             <span v-if="canSee('location') && item.location" class="badge badge-blue">{{ item.location }}</span>
             <span v-if="showHeaderStatus && item.status" :class="statusBadgeClass(item.status)">{{ item.status }}</span>
@@ -159,7 +155,17 @@ function displayColValue(col) {
             <span>最近修改：{{ formatDateTime(item.updatedAt) }}（{{ formatRelativeTime(item.updatedAt) }}）</span>
           </div>
         </div>
-        <button class="btn btn-sm btn-icon" aria-label="关闭" @click="$emit('close')"><X :size="16" /></button>
+        <div style="display:flex; align-items:center; gap:6px; flex-shrink:0">
+          <button
+            type="button"
+            class="pin-btn"
+            :class="{ 'is-pinned': item.isPinned }"
+            @click="$emit('pin', item, !item.isPinned)"
+          >
+            <Pin :size="12" /> {{ item.isPinned ? '取消置顶' : '置顶' }}
+          </button>
+          <button class="btn btn-sm btn-icon" aria-label="关闭" @click="$emit('close')"><X :size="16" /></button>
+        </div>
       </div>
 
       <div class="modal-body" style="display:flex; flex-direction:column; gap:14px">
@@ -167,31 +173,29 @@ function displayColValue(col) {
           <div style="display:flex; align-items:center; justify-content:space-between; width:100%; flex-wrap:wrap; gap:6px">
             <span style="display:inline-flex; align-items:center; gap:6px">
               <span class="recent-dot" />
-              {{ ackInfo?.isStale ? `此项有新修改（上次标记已失效，请重新确认）` : `此项在最近 ${recentDays} 天内有更新` }}
+              {{ `此项在最近 ${recentDays} 天内有更新` }}
             </span>
             <span class="num small" style="color:#334155">{{ formatDateTime(item.updatedAt) }}</span>
           </div>
         </div>
-        <div v-if="allowAck && ackStatuses.length" class="detail-ack-banner">
+        <div v-if="allowAck" class="detail-ack-banner">
           <div style="display:flex; align-items:center; justify-content:space-between; width:100%; flex-wrap:wrap; gap:6px">
-            <span class="small bold" style="color:#0f172a">施工与确认状态（可多选累计保留）</span>
-            <button v-if="isAckValid" type="button" class="ack-undo-btn" @click="$emit('unack', item)">
-              <Undo2 :size="11" /> 清空标记
-            </button>
+            <span class="small bold" style="color:#0f172a">
+              {{ collabMode === 'owner' ? '协作状态与验收审批（与分享页实时同步）' : '施工与确认状态（打开此弹窗已自动记录「已查看」）' }}
+            </span>
           </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap; width:100%">
-            <button
-              v-for="st in ackStatuses"
-              :key="st.key"
-              type="button"
-              class="ack-tag-btn"
-              :class="['ack-c-' + (st.color || 'blue'), { 'is-active': activeAckSet.has(st.key) }]"
-              @click="$emit('ack', item, st.key, !activeAckSet.has(st.key))"
-            >
-              <Check v-if="activeAckSet.has(st.key)" :size="11" />
-              <span>{{ st.label }}</span>
-            </button>
-          </div>
+          <ItemCollabBar
+            :item="item"
+            :mode="collabMode"
+            :ack-statuses="ackStatuses"
+            :pending-key="pendingKey"
+            @toggle="(it, k, chk) => $emit('ack', it, k, chk)"
+            @clear="it => $emit('unack', it)"
+            @request-accept="it => $emit('request-accept', it)"
+            @cancel-accept="it => $emit('cancel-accept', it)"
+            @approve-accept="it => $emit('approve-accept', it)"
+            @reject-accept="it => $emit('reject-accept', it)"
+          />
         </div>
         <!-- 金额汇总卡 -->
         <div v-if="hasMoneyRow" class="detail-price-grid">
