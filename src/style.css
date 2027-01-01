@@ -2017,25 +2017,23 @@ tbody > tr:not(.locate-highlight):hover > td {
   border-color: #cbd5e1;
 }
 
-/* 最近 7 天有修改：现代柔和渐变呼吸效果（仅分享页） */
+/* 最近 7 天有修改：现代柔和渐变 + 厚顶边条 + 醒目呼吸灯（仅分享页） */
 @keyframes recentPulse {
   0%, 100% {
-    opacity: 0.78;
-    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.55);
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.72), 0 0 8px rgba(244, 63, 94, 0.45);
   }
   50% {
-    opacity: 1;
-    box-shadow: 0 0 0 5px rgba(99, 102, 241, 0);
+    transform: scale(1.12);
+    box-shadow: 0 0 0 7px rgba(244, 63, 94, 0), 0 0 12px rgba(244, 63, 94, 0.6);
   }
 }
 @keyframes cardBreathe {
   0%, 100% {
-    box-shadow: 0 4px 16px rgba(99, 102, 241, 0.08), 0 0 0 0 rgba(56, 189, 248, 0);
-    filter: brightness(1);
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06), 0 0 0 0 rgba(244, 63, 94, 0), inset 0 4px 0 #6366f1;
   }
   50% {
-    box-shadow: 0 10px 28px rgba(59, 130, 246, 0.19), 0 0 0 3px rgba(125, 211, 252, 0.22);
-    filter: brightness(1.01);
+    box-shadow: 0 10px 28px rgba(99, 102, 241, 0.16), 0 0 0 2.5px rgba(244, 63, 94, 0.18), inset 0 4px 0 #f43f5e;
   }
 }
 @keyframes cardBgShift {
@@ -2044,36 +2042,37 @@ tbody > tr:not(.locate-highlight):hover > td {
 }
 @keyframes rowBreathe {
   0%, 100% {
-    box-shadow: inset 3.5px 0 0 rgba(99, 102, 241, 0.65);
+    box-shadow: inset 4px 0 0 #6366f1;
   }
   50% {
-    box-shadow: inset 4px 0 0 #0ea5e9, inset 12px 0 16px -10px rgba(56, 189, 248, 0.45);
+    box-shadow: inset 4px 0 0 #f43f5e, inset 12px 0 16px -10px rgba(244, 63, 94, 0.42);
   }
 }
 tr.row-recent {
-  background: linear-gradient(90deg, rgba(224, 242, 254, 0.55) 0%, rgba(238, 242, 255, 0.32) 38%, rgba(255, 255, 255, 0) 100%) !important;
+  background: linear-gradient(90deg, rgba(255, 241, 242, 0.55) 0%, rgba(238, 242, 255, 0.35) 38%, rgba(255, 255, 255, 0) 100%) !important;
 }
 tr.row-recent > td:first-child {
-  box-shadow: inset 3.5px 0 0 rgba(99, 102, 241, 0.65);
-  animation: rowBreathe 3.4s ease-in-out infinite;
+  box-shadow: inset 4px 0 0 #f43f5e;
+  animation: rowBreathe 2.6s ease-in-out infinite;
 }
 tr.row-recent:hover {
-  background: linear-gradient(90deg, rgba(224, 242, 254, 0.8) 0%, rgba(238, 242, 255, 0.55) 55%, rgba(248, 250, 252, 0.9) 100%) !important;
+  background: linear-gradient(90deg, rgba(255, 241, 242, 0.8) 0%, rgba(238, 242, 255, 0.55) 55%, rgba(248, 250, 252, 0.9) 100%) !important;
 }
 .device-card.card-recent {
-  border: 1.5px solid transparent;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  border-top: 4px solid transparent;
   background:
-    linear-gradient(145deg, #f4f7ff 0%, #ffffff 48%, #f0f9ff 100%) padding-box,
-    linear-gradient(135deg, rgba(99, 102, 241, 0.62), rgba(59, 130, 246, 0.48), rgba(6, 182, 212, 0.58)) border-box;
-  background-size: 100% 100%, 220% 220%;
+    linear-gradient(150deg, #fff5f6 0%, #ffffff 42%, #f5f7ff 100%) padding-box,
+    linear-gradient(90deg, #6366f1 0%, #a855f7 48%, #f43f5e 100%) border-box;
+  background-size: 100% 100%, 200% 100%;
   animation:
     cardRise 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards,
-    cardBreathe 3.6s ease-in-out 0.32s infinite,
-    cardBgShift 6s ease-in-out infinite;
+    cardBreathe 2.8s ease-in-out 0.32s infinite,
+    cardBgShift 5s ease-in-out infinite;
 }
 .device-card.card-recent:hover {
   animation-play-state: paused;
-  box-shadow: 0 14px 32px rgba(59, 130, 246, 0.22), 0 0 0 3px rgba(125, 211, 252, 0.28);
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.12), 0 0 0 2.5px rgba(244, 63, 94, 0.22);
 }
 @media (prefers-reduced-motion: reduce) {
   .device-card.card-recent,
@@ -2085,36 +2084,36 @@ tr.row-recent:hover {
 .recent-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 8px;
+  gap: 6px;
+  padding: 2px 9px;
   border-radius: 999px;
   font-size: 10.5px;
   font-weight: 700;
-  line-height: 1.35;
-  color: #3730a3;
-  background: linear-gradient(135deg, #eef2ff 0%, #e0f2fe 100%);
-  border: 1px solid rgba(99, 102, 241, 0.28);
+  line-height: 1.4;
+  color: #0f172a;
+  background: linear-gradient(135deg, #fff1f2 0%, #f5f3ff 100%);
+  border: 1px solid rgba(244, 63, 94, 0.28);
   white-space: nowrap;
 }
 .recent-dot {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #6366f1 0%, #06b6d4 100%);
+  background: linear-gradient(135deg, #f43f5e 0%, #fb7185 100%);
   flex-shrink: 0;
-  animation: recentPulse 2.6s ease-in-out infinite;
+  animation: recentPulse 1.8s ease-in-out infinite;
 }
 .recent-summary-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   padding: 3px 10px;
   border-radius: 999px;
   font-size: 11.5px;
   font-weight: 600;
-  color: #3730a3;
-  background: linear-gradient(135deg, #eef2ff 0%, #e0f2fe 100%);
-  border: 1px solid rgba(99, 102, 241, 0.24);
+  color: #1e293b;
+  background: linear-gradient(135deg, #fff1f2 0%, #f5f3ff 100%);
+  border: 1px solid rgba(244, 63, 94, 0.24);
   white-space: nowrap;
 }
 .meta-updated {
@@ -2122,13 +2121,13 @@ tr.row-recent:hover {
   align-items: center;
   gap: 4px;
   font-size: 11px;
-  color: #94a3b8;
+  color: #64748b;
   margin-top: 3px;
   white-space: nowrap;
 }
 .meta-updated.is-recent {
-  color: #4338ca;
-  font-weight: 500;
+  color: #334155;
+  font-weight: 600;
 }
 .detail-recent-banner {
   display: flex;
@@ -2138,9 +2137,9 @@ tr.row-recent:hover {
   gap: 8px;
   padding: 9px 12px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #eef2ff 0%, #e0f2fe 100%);
-  border: 1px solid rgba(99, 102, 241, 0.25);
-  color: #1e3a8a;
+  background: linear-gradient(120deg, #fff1f2 0%, #f5f3ff 55%, #eef2ff 100%);
+  border: 1px solid rgba(244, 63, 94, 0.22);
+  color: #0f172a;
   font-size: 12.5px;
   font-weight: 600;
 }
@@ -2154,17 +2153,18 @@ tr.row-recent:hover {
   padding: 10px 14px;
   margin-bottom: 10px;
   border-radius: 12px;
-  background: linear-gradient(120deg, rgba(238, 242, 255, 0.95) 0%, rgba(224, 242, 254, 0.95) 55%, rgba(236, 254, 255, 0.95) 100%);
-  border: 1px solid rgba(99, 102, 241, 0.24);
-  color: #1e293b;
+  background: linear-gradient(120deg, rgba(255, 241, 242, 0.96) 0%, rgba(245, 243, 255, 0.96) 55%, rgba(238, 242, 255, 0.96) 100%);
+  border: 1px solid rgba(244, 63, 94, 0.22);
+  border-left: 4px solid #f43f5e;
+  color: #0f172a;
   font-size: 13px;
-  box-shadow: 0 4px 16px rgba(59, 130, 246, 0.08);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
   backdrop-filter: blur(8px);
 }
 .share-update-chip {
-  border: 1px solid rgba(99, 102, 241, 0.3);
-  background: rgba(255, 255, 255, 0.88);
-  color: #3730a3;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  background: rgba(255, 255, 255, 0.92);
+  color: #1e293b;
   border-radius: 999px;
   padding: 2px 10px;
   font-size: 12px;
@@ -2174,7 +2174,7 @@ tr.row-recent:hover {
 }
 .share-update-chip:hover {
   background: #fff;
-  border-color: rgba(14, 165, 233, 0.55);
+  border-color: rgba(244, 63, 94, 0.45);
   transform: translateY(-1px);
 }
 .tab-update-badge {
@@ -2190,11 +2190,11 @@ tr.row-recent:hover {
   font-weight: 700;
   line-height: 1;
   color: #fff;
-  background: linear-gradient(135deg, #6366f1 0%, #0ea5e9 100%);
-  box-shadow: 0 2px 6px rgba(99, 102, 241, 0.32);
+  background: linear-gradient(135deg, #f43f5e 0%, #e11d48 100%);
+  box-shadow: 0 2px 6px rgba(244, 63, 94, 0.38);
 }
 .chip.active .tab-update-badge {
-  background: linear-gradient(135deg, #818cf8 0%, #38bdf8 100%);
+  background: linear-gradient(135deg, #fb7185 0%, #f43f5e 100%);
   color: #fff;
   box-shadow: none;
 }
