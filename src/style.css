@@ -3366,6 +3366,33 @@ tr.row-accept-approved > td:first-child {
   background: #fff;
 }
 
+/* 中式日期选择触发按钮（统一显示 YYYY年MM月DD日，避免英文系统显示 MM/DD/YYYY） */
+.cn-date-trigger {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  color: var(--text);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.cn-date-trigger:hover:not(:disabled) {
+  border-color: var(--primary);
+}
+.cn-date-trigger:disabled {
+  background: #f1f5f9;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
 /* 全员操作日志行 */
 .audit-row {
   display: flex;

@@ -124,6 +124,20 @@ export function sortRecentFirst(items, days = RECENT_DAYS, isRecentFn = null) {
     .map(x => x.item)
 }
 
+export function formatCnDate(val) {
+  if (!val) return ''
+  const s = String(val).trim().slice(0, 10)
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s)
+  if (!m) return s
+  return `${m[1]}年${String(m[2]).padStart(2, '0')}月${String(m[3]).padStart(2, '0')}日`
+}
+
+export function todayLocalDateStr() {
+  const d = new Date()
+  const pad = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
 export function formatDateTime(val) {
   const ms = parseUpdatedAt(val)
   if (!ms) return ''

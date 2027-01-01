@@ -19,22 +19,31 @@ const data = ref(null)
 const activeCode = ref('')
 const AUTH_STORE_KEY = `reno_share_auth_${props.token}`
 const VISITOR_STORE_KEY = `reno_share_visitor_${props.token}`
-const shareAuthToken = ref((() => { try { return localStorage.getItem(AUTH_STORE_KEY) || '' } catch { return '' } })())
-const visitorName = ref((() => { try { return localStorage.getItem(VISITOR_STORE_KEY) || '' } catch { return '' } })())
+const GLOBAL_VISITOR_KEY = 'reno_share_visitor_global'
+function readStore(key) {
+  try { return localStorage.getItem(key) || '' } catch { return '' }
+}
+const shareAuthToken = ref(readStore(AUTH_STORE_KEY))
+const visitorName = ref(readStore(VISITOR_STORE_KEY) || readStore(GLOBAL_VISITOR_KEY))
 const gateCode = ref('')
 const gateName = ref(visitorName.value)
 const gateError = ref('')
 const gateLoading = ref(false)
+const hadSavedToken = Boolean(shareAuthToken.value)
 const isLocked = computed(() => Boolean(data.value?.locked))
 
-function saveShareAuth(tokenVal, nameVal) {
+function saveShareAuth(tokenVal, nameVal, clearGlobalName = false) {
   shareAuthToken.value = tokenVal || ''
-  visitorName.value = (nameVal || '').trim()
+  if (nameVal !== undefined) visitorName.value = (nameVal || '').trim()
   try {
     if (shareAuthToken.value) localStorage.setItem(AUTH_STORE_KEY, shareAuthToken.value)
     else localStorage.removeItem(AUTH_STORE_KEY)
-    if (visitorName.value) localStorage.setItem(VISITOR_STORE_KEY, visitorName.value)
-    else localStorage.removeItem(VISITOR_STORE_KEY)
+    if (visitorName.value) {
+      localStorage.setItem(VISITOR_STORE_KEY, visitorName.value)
+      localStorage.setItem(GLOBAL_VISITOR_KEY, visitorName.value)
+    } else if (clearGlobalName) {
+      localStorage.removeItem(VISITOR_STORE_KEY)
+    }
   } catch {}
 }
 
@@ -63,8 +72,10 @@ async function submitShareAuth() {
 function exitShareAuth() {
   clearInterval(pollTimer)
   pollTimer = null
-  saveShareAuth('', '')
-  gateName.value = ''
+  gateError.value = ''
+  // 退出仅清除登录令牌，保留称呼方便下次免重填
+  saveShareAuth('', visitorName.value)
+  gateName.value = visitorName.value
   loadInitialShare()
 }
 const VIEW_MODE_KEY = 'reno_share_view_mode'
@@ -792,7 +803,12 @@ async function loadInitialShare() {
     if (res?.locked) {
       clearInterval(pollTimer)
       pollTimer = null
+      const wasLoggedIn = Boolean(shareAuthToken.value)
       saveShareAuth('', visitorName.value)
+      gateName.value = visitorName.value
+      if (wasLoggedIn && !gateError.value) {
+        gateError.value = '甲方已重置或更新授权码，请重新输入最新授权码'
+      }
       if (res.houseName) {
         baseDocTitle = `${res.houseName} · 授权验证`
         document.title = baseDocTitle
@@ -973,7 +989,8 @@ onUnmounted(() => {
             {{ gateLoading ? '验证中...' : '验证并进入只读页面' }}
           </button>
         </div>
-        <div class="small muted" style="margin-top:14px; font-size:11px">
+        <div class="small muted" style="margin-top:14px; font-size:11px; line-height:1.5">
+          登录状态长期记住，仅在甲方重置授权码后需重新验证<br />
           仅可查看授权范围内的内容与标记施工进度，无甲方后台权限
         </div>
       </form>

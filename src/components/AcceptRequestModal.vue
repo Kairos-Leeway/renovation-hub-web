@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
-import { X, Upload, FileSpreadsheet, FileText, Image as ImageIcon, Paperclip, Trash2, Pencil, Check, Send, Download } from 'lucide-vue-next'
+import { X, Upload, FileSpreadsheet, FileText, Image as ImageIcon, Paperclip, Trash2, Pencil, Check, Send, Download, Calendar } from 'lucide-vue-next'
 import { api, fileUrl, downloadUrl } from '../api.js'
+import { formatCnDate, todayLocalDateStr } from '../templateUtils.js'
 
 const ALLOWED_EXTS = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'txt']
 const ACCEPT_ATTR = ALLOWED_EXTS.map(e => '.' + e).join(',')
@@ -31,6 +32,22 @@ const uploadError = ref('')
 const editingFileId = ref(null)
 const editName = ref('')
 const editCaption = ref('')
+const dateInputRef = ref(null)
+
+function openDatePicker() {
+  if (isLocked.value) return
+  const el = dateInputRef.value
+  if (!el) return
+  if (typeof el.showPicker === 'function') {
+    try { el.showPicker(); return } catch {}
+  }
+  el.click()
+}
+
+function setToday() {
+  if (isLocked.value) return
+  form.value.workDate = todayLocalDateStr()
+}
 
 const isLocked = computed(() => String(props.item?.acceptState || '').toUpperCase() === 'APPROVED')
 
@@ -38,7 +55,7 @@ watch(() => [props.visible, props.item?.id], () => {
   if (!props.visible || !props.item) return
   const src = props.item.acceptForm || {}
   form.value = {
-    workDate: src.workDate || new Date().toISOString().slice(0, 10),
+    workDate: src.workDate || todayLocalDateStr(),
     contractor: src.contractor || props.visitorName || '',
     phone: src.phone || '',
     quantityNote: src.quantityNote || '',
@@ -179,7 +196,32 @@ async function submitRequest() {
             <div class="form-grid" style="grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px">
               <div class="form-field">
                 <label>完工日期</label>
-                <input v-model="form.workDate" type="date" :disabled="isLocked" />
+                <div style="display:flex; gap:6px; align-items:center; position:relative">
+                  <button
+                    type="button"
+                    class="cn-date-trigger"
+                    :disabled="isLocked"
+                    @click="openDatePicker"
+                  >
+                    <Calendar :size="14" style="color:var(--primary); flex-shrink:0" />
+                    <span class="num">{{ form.workDate ? formatCnDate(form.workDate) : '请选择日期' }}</span>
+                  </button>
+                  <button
+                    v-if="!isLocked"
+                    type="button"
+                    class="btn btn-sm"
+                    style="flex-shrink:0; padding:6px 9px"
+                    @click="setToday"
+                  >今天</button>
+                  <input
+                    ref="dateInputRef"
+                    v-model="form.workDate"
+                    type="date"
+                    lang="zh-CN"
+                    tabindex="-1"
+                    style="position:absolute; opacity:0; pointer-events:none; width:1px; height:1px; left:0; bottom:0"
+                  />
+                </div>
               </div>
               <div class="form-field">
                 <label>施工负责人 / 班组</label>

@@ -15,6 +15,7 @@ import {
   formatExtraValue,
   statusBadgeClass,
   isRecentlyUpdated,
+  formatCnDate,
   formatDateTime,
   formatRelativeTime
 } from '../templateUtils.js'
@@ -114,7 +115,11 @@ const acceptFormRows = computed(() => {
     ['warranty', '质保承诺'],
     ['note', '自检/验收说明']
   ]
-  return defs.filter(([k]) => f[k] && String(f[k]).trim()).map(([k, label]) => ({ key: k, label, val: f[k] }))
+  return defs.filter(([k]) => f[k] && String(f[k]).trim()).map(([k, label]) => ({
+    key: k,
+    label,
+    val: k === 'workDate' ? formatCnDate(f[k]) : f[k]
+  }))
 })
 const acceptImgFiles = computed(() => (props.item?.acceptFiles || []).filter(a => attType(a) === 'image'))
 const acceptDocFiles = computed(() => (props.item?.acceptFiles || []).filter(a => attType(a) !== 'image'))
