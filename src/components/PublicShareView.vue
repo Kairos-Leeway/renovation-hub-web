@@ -14,9 +14,22 @@ const loading = ref(true)
 const errorMsg = ref('')
 const data = ref(null)
 const activeCode = ref('')
-const isMobile = typeof window !== 'undefined' && window.innerWidth <= 840
-const viewMode = ref(isMobile ? 'card' : 'table')
-const userToggledView = ref(false)
+const VIEW_MODE_KEY = 'reno_share_view_mode'
+const savedViewMode = (() => {
+  try {
+    const v = localStorage.getItem(VIEW_MODE_KEY)
+    return v === 'table' || v === 'card' ? v : null
+  } catch {
+    return null
+  }
+})()
+const viewMode = ref(savedViewMode || 'card')
+function setViewMode(mode) {
+  viewMode.value = mode
+  try {
+    localStorage.setItem(VIEW_MODE_KEY, mode)
+  } catch {}
+}
 const keyword = ref('')
 const previewImg = ref(null)
 const detailItem = ref(null)
@@ -171,9 +184,6 @@ onMounted(async () => {
     data.value = res
     if (res.groups?.length) {
       activeCode.value = res.groups[0].code
-      if (!userToggledView.value && !isMobile) {
-        viewMode.value = res.groups[0].viewType === 'CARD' ? 'card' : 'table'
-      }
     }
   } catch (e) {
     errorMsg.value = e.message || '分享链接已失效'
@@ -260,10 +270,10 @@ onMounted(async () => {
             <Search :size="14" class="search-icon" />
             <input v-model="keyword" placeholder="搜索名称 / 型号 / 位置..." style="padding:6px 10px 6px 32px; font-size:12.5px" />
           </div>
-          <button class="btn btn-sm" :class="{ 'btn-primary': viewMode === 'table' }" @click="userToggledView = true; viewMode = 'table'">
+          <button class="btn btn-sm" :class="{ 'btn-primary': viewMode === 'table' }" @click="setViewMode('table')">
             <List :size="13" /> 表格
           </button>
-          <button class="btn btn-sm" :class="{ 'btn-primary': viewMode === 'card' }" @click="userToggledView = true; viewMode = 'card'">
+          <button class="btn btn-sm" :class="{ 'btn-primary': viewMode === 'card' }" @click="setViewMode('card')">
             <LayoutGrid :size="13" /> 卡片
           </button>
         </div>
