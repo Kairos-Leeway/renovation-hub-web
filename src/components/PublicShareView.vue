@@ -173,6 +173,18 @@ function hasCardColValue(it, col) {
   return v !== undefined && v !== null && String(v).trim() !== ''
 }
 
+const EXCLUDED_SPEC_KEYS = new Set(['model', 'status', 'sourceUrl', 'vendorNote', 'remark'])
+function cardSpecCols(it) {
+  return visibleCustomCols.value.filter(col => !EXCLUDED_SPEC_KEYS.has(col.key) && hasCardColValue(it, col))
+}
+function hasCardSpecs(it) {
+  if (showNativeBodySize.value && it.bodySize) return true
+  if (showNativeCutoutSize.value && it.cutoutSize) return true
+  if (showNativePowerWaterGas.value && it.powerWaterGas) return true
+  if (showNativePlumbingPos.value && it.plumbingPos) return true
+  return cardSpecCols(it).length > 0
+}
+
 function attType(att) {
   const name = (att?.fileName || '').toLowerCase()
   const ct = (att?.contentType || '').toLowerCase()
@@ -338,17 +350,15 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div v-if="showNativeBodySize || showNativeCutoutSize || showNativePowerWaterGas || showNativePlumbingPos || visibleCustomCols.length" class="spec-list" style="background:#f8fafc; padding:10px 12px; border-radius:8px; border:1px solid var(--border)">
+          <div v-if="hasCardSpecs(it)" class="spec-list" style="background:#f8fafc; padding:10px 12px; border-radius:8px; border:1px solid var(--border)">
             <div v-if="showNativeBodySize && it.bodySize" class="spec-row"><span class="spec-k" style="min-width:76px">机身尺寸</span><span class="spec-v">{{ it.bodySize }}</span></div>
             <div v-if="showNativeCutoutSize && it.cutoutSize" class="spec-row"><span class="spec-k" style="min-width:76px">开孔预留</span><span class="spec-v bold">{{ it.cutoutSize }}</span></div>
             <div v-if="showNativePowerWaterGas && it.powerWaterGas" class="spec-row"><span class="spec-k" style="min-width:76px">水电气源</span><span class="spec-v">{{ it.powerWaterGas }}</span></div>
             <div v-if="showNativePlumbingPos && it.plumbingPos" class="spec-row"><span class="spec-k" style="min-width:76px">接口位置</span><span class="spec-v">{{ it.plumbingPos }}</span></div>
-            <template v-for="col in visibleCustomCols" :key="col.key">
-              <div v-if="col.key !== 'model' && col.key !== 'status' && col.key !== 'sourceUrl' && col.key !== 'vendorNote' && col.key !== 'remark' && hasCardColValue(it, col)" class="spec-row">
-                <span class="spec-k" style="min-width:76px">{{ col.label }}</span>
-                <span class="spec-v">{{ cellVal(it, col) }}</span>
-              </div>
-            </template>
+            <div v-for="col in cardSpecCols(it)" :key="col.key" class="spec-row">
+              <span class="spec-k" style="min-width:76px">{{ col.label }}</span>
+              <span class="spec-v">{{ cellVal(it, col) }}</span>
+            </div>
           </div>
 
           <div v-if="(showCardVendorNote && it.vendorNote) || (showCardRemark && it.remark)" class="small muted" style="line-height:1.5">
