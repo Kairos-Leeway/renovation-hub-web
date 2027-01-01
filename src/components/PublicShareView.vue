@@ -112,6 +112,7 @@ async function locateDocItem(doc) {
   if (!doc.itemGroup || !doc.itemId) return
   if (!groups.value.some(g => g.code === doc.itemGroup)) return
   keyword.value = ''
+  resetAckFilters()
   activeCode.value = doc.itemGroup
   highlightItemId.value = null
   await nextTick()
@@ -144,14 +145,99 @@ const recentDays = computed(() => {
   const n = data.value?.recentDays
   return typeof n === 'number' && Number.isFinite(n) ? n : RECENT_DAYS
 })
+const DEFAULT_ACK_STATUSES = [
+  { key: 'SEEN', label: '已查看', color: 'slate' },
+  { key: 'CONFIRMED', label: '已确认', color: 'blue' },
+  { key: 'DONE', label: '已实施', color: 'teal' },
+  { key: 'ACCEPTED', label: '已验收', color: 'green' }
+]
+const ackStatuses = computed(() =>
+  data.value?.ackStatuses?.length ? data.value.ackStatuses : DEFAULT_ACK_STATUSES
+)
 const itemAck = (it) => (it ? (data.value?.itemAcks?.[String(it.id)] || null) : null)
-const isItemAcked = (it) => {
+const itemAckSet = (it) => {
   const a = itemAck(it)
-  return Boolean(a && !a.isStale)
+  if (!a || a.isStale) return new Set()
+  const arr = a.statuses?.length ? a.statuses : (a.status ? [a.status] : [])
+  return new Set(arr)
 }
+const hasAckStatus = (it, key) => itemAckSet(it).has(key)
+const isItemAcked = (it) => itemAckSet(it).size > 0
 const isItemRecent = (it) => isRecentlyUpdated(it, recentDays.value) && !isItemAcked(it)
 
-const ackPendingId = ref(null)
+// 多状态筛选（missing = 未完成，has = 已完成，支持多选 AND 组合）
+const ackFilterOnlyPending = ref(false)
+const ackFilterMode = ref('missing') // 'missing' | 'has'
+const ackFilterMissing = ref(new Set())
+const ackFilterHas = ref(new Set())
+const hasActiveAckFilter = computed(() =>
+  ackFilterOnlyPending.value || ackFilterMissing.value.size > 0 || ackFilterHas.value.size > 0
+)
+function resetAckFilters() {
+  ackFilterOnlyPending.value = false
+  ackFilterMissing.value = new Set()
+  ackFilterHas.value = new Set()
+}
+function isAckFilterChipActive(key) {
+  return ackFilterMode.value === 'missing'
+    ? ackFilterMissing.value.has(key)
+    : ackFilterHas.value.has(key)
+}
+function toggleAckFilterChip(key) {
+  ackFilterOnlyPending.value = false
+  if (ackFilterMode.value === 'missing') {
+    const next = new Set(ackFilterMissing.value)
+    if (next.has(key)) next.delete(key)
+    else {
+      next.add(key)
+      const other = new Set(ackFilterHas.value)
+      other.delete(key)
+      ackFilterHas.value = other
+    }
+    ackFilterMissing.value = next
+  } else {
+    const next = new Set(ackFilterHas.value)
+    if (next.has(key)) next.delete(key)
+    else {
+      next.add(key)
+      const other = new Set(ackFilterMissing.value)
+      other.delete(key)
+      ackFilterMissing.value = other
+    }
+    ackFilterHas.value = next
+  }
+}
+function ackFilterLabel(st, mode = ackFilterMode.value) {
+  const lbl = String(st?.label || '').trim()
+  if (mode === 'has') return lbl
+  if (lbl.startsWith('已') && lbl.length > 1) return '未' + lbl.slice(1)
+  return '未·' + lbl
+}
+function ackFilterCount(st, mode = ackFilterMode.value) {
+  return allActiveItems.value.reduce((acc, it) => {
+    const has = hasAckStatus(it, st.key)
+    return acc + ((mode === 'has' ? has : !has) ? 1 : 0)
+  }, 0)
+}
+const activeAckFilterBadges = computed(() => {
+  const list = []
+  if (ackFilterOnlyPending.value) list.push({ id: 'pending', text: '待处理置顶', type: 'pending' })
+  for (const st of ackStatuses.value) {
+    if (ackFilterMissing.value.has(st.key)) list.push({ id: 'm-' + st.key, key: st.key, text: ackFilterLabel(st, 'missing'), type: 'missing' })
+    if (ackFilterHas.value.has(st.key)) list.push({ id: 'h-' + st.key, key: st.key, text: ackFilterLabel(st, 'has'), type: 'has' })
+  }
+  return list
+})
+function removeAckFilterBadge(b) {
+  if (b.type === 'pending') ackFilterOnlyPending.value = false
+  else if (b.type === 'missing') {
+    const next = new Set(ackFilterMissing.value); next.delete(b.key); ackFilterMissing.value = next
+  } else {
+    const next = new Set(ackFilterHas.value); next.delete(b.key); ackFilterHas.value = next
+  }
+}
+
+const ackPendingKey = ref('')
 const liveChanges = ref([])
 const lastCheckedAt = ref(null)
 const refreshing = ref(false)
@@ -169,32 +255,41 @@ function showShareToast(msg) {
   shareToastTimer = setTimeout(() => { shareToast.value = '' }, 2600)
 }
 
-async function ackItem(it, status = 'SEEN') {
-  if (!it?.id || ackPendingId.value === it.id) return
-  ackPendingId.value = it.id
+async function ackItem(it, statusKey, checkedArg = undefined) {
+  if (!it?.id) return
+  const currentlyActive = hasAckStatus(it, statusKey)
+  const checked = typeof checkedArg === 'boolean' ? checkedArg : !currentlyActive
+  const opKey = `${it.id}:${statusKey}`
+  if (ackPendingKey.value === opKey) return
+  ackPendingKey.value = opKey
+  const stDef = ackStatuses.value.find(s => s.key === statusKey)
+  const stLabel = stDef?.label || statusKey
   try {
-    const res = await api.ackPublicShareItem(props.token, { itemId: it.id, status })
+    const res = await api.ackPublicShareItem(props.token, { itemId: it.id, status: statusKey, checked })
     if (data.value) {
-      data.value = {
-        ...data.value,
-        itemAcks: { ...(data.value.itemAcks || {}), [String(it.id)]: res }
+      const nextAcks = { ...(data.value.itemAcks || {}) }
+      if (res?.cleared || !(res?.statuses?.length)) {
+        delete nextAcks[String(it.id)]
+      } else {
+        nextAcks[String(it.id)] = res
       }
+      data.value = { ...data.value, itemAcks: nextAcks }
     }
-    showShareToast(`已标记「${it.name}」为${res.label}，不再置顶提醒`)
-    // 移除实时变动条里对应的项
-    liveChanges.value = liveChanges.value.filter(c => c.itemId !== it.id)
-    // 同步一次最新版本避免下次轮询重复触发
+    showShareToast(checked ? `已标记「${it.name}」为「${stLabel}」` : `已取消「${it.name}」的「${stLabel}」标记`)
+    if (checked) {
+      liveChanges.value = liveChanges.value.filter(c => c.itemId !== it.id)
+    }
     api.getPublicShareVersion(props.token).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
   } catch (e) {
     showShareToast(e.message || '标记失败')
   } finally {
-    ackPendingId.value = null
+    ackPendingKey.value = ''
   }
 }
 
 async function unackItem(it) {
-  if (!it?.id || ackPendingId.value === it.id) return
-  ackPendingId.value = it.id
+  if (!it?.id || ackPendingKey.value) return
+  ackPendingKey.value = `${it.id}:CLEAR`
   try {
     await api.unackPublicShareItem(props.token, it.id)
     if (data.value && data.value.itemAcks) {
@@ -202,12 +297,12 @@ async function unackItem(it) {
       delete nextAcks[String(it.id)]
       data.value = { ...data.value, itemAcks: nextAcks }
     }
-    showShareToast(`已撤回「${it.name}」的确认状态`)
+    showShareToast(`已清空「${it.name}」的状态标记`)
     api.getPublicShareVersion(props.token).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
   } catch (e) {
-    showShareToast(e.message || '撤回失败')
+    showShareToast(e.message || '清空失败')
   } finally {
-    ackPendingId.value = null
+    ackPendingKey.value = ''
   }
 }
 
@@ -362,14 +457,22 @@ const allActiveItems = computed(() => {
 
 const activeItems = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
-  const base = !kw
-    ? allActiveItems.value
-    : allActiveItems.value.filter(it =>
-        [it.name, it.model, it.category, it.location, it.remark, it.bodySize, it.cutoutSize, it.powerWaterGas]
-          .some(v => (v || '').toLowerCase().includes(kw))
-      )
+  const base = allActiveItems.value.filter(it => {
+    if (kw && ![it.name, it.model, it.category, it.location, it.remark, it.bodySize, it.cutoutSize, it.powerWaterGas]
+      .some(v => (v || '').toLowerCase().includes(kw))) return false
+    if (ackFilterOnlyPending.value && !isItemRecent(it)) return false
+    for (const k of ackFilterMissing.value) {
+      if (hasAckStatus(it, k)) return false
+    }
+    for (const k of ackFilterHas.value) {
+      if (!hasAckStatus(it, k)) return false
+    }
+    return true
+  })
   return sortRecentFirst(base, recentDays.value, it => isItemRecent(it))
 })
+
+const pendingCountInGroup = computed(() => allActiveItems.value.filter(it => isItemRecent(it)).length)
 
 const recentCount = computed(() => activeItems.value.filter(it => isItemRecent(it)).length)
 
@@ -804,7 +907,7 @@ onUnmounted(() => {
         </div>
         <div>
           <span class="small muted">数量：</span>
-          <strong class="num">{{ summaryStats.count }} 项</strong>
+          <strong class="num">{{ summaryStats.count }}<span v-if="hasActiveAckFilter || keyword.trim()" class="muted" style="font-weight:400"> / {{ allActiveItems.length }}</span> 项</strong>
         </div>
         <div v-if="canSee('effectiveTotal')">
           <span class="small muted">计入总价：</span>
@@ -819,19 +922,67 @@ onUnmounted(() => {
           <strong class="num" style="color:#d97706">¥ {{ fmtMoney(summaryStats.remaining) }}</strong>
         </div>
         <div v-if="recentCount > 0" class="recent-summary-pill">
-          <span class="recent-dot" /> 近{{ recentDays }}天更新 {{ recentCount }} 项
+          <span class="recent-dot" /> 近{{ recentDays }}天待确认 {{ recentCount }} 项
         </div>
+      </div>
+
+      <!-- 施工与确认状态筛选栏（支持按「未 / 已」组合筛选） -->
+      <div v-if="ackStatuses.length" class="ack-filter-bar">
+        <button type="button" class="chip" :class="{ active: !hasActiveAckFilter }" style="padding:3px 10px; font-size:12px" @click="resetAckFilters">
+          全部 ({{ allActiveItems.length }})
+        </button>
+        <button
+          v-if="recentDays > 0"
+          type="button"
+          class="chip"
+          :class="{ active: ackFilterOnlyPending }"
+          style="padding:3px 10px; font-size:12px"
+          @click="ackFilterOnlyPending = !ackFilterOnlyPending"
+        >
+          待处理置顶 ({{ pendingCountInGroup }})
+        </button>
+        <div class="ack-mode-seg" role="tablist" aria-label="状态筛选模式">
+          <button type="button" :class="{ active: ackFilterMode === 'missing' }" @click="ackFilterMode = 'missing'">未完成</button>
+          <button type="button" :class="{ active: ackFilterMode === 'has' }" @click="ackFilterMode = 'has'">已完成</button>
+        </div>
+        <button
+          v-for="st in ackStatuses"
+          :key="st.key"
+          type="button"
+          class="ack-tag-btn"
+          :class="['ack-c-' + (st.color || 'blue'), { 'is-active': isAckFilterChipActive(st.key) }]"
+          @click="toggleAckFilterChip(st.key)"
+        >
+          {{ ackFilterLabel(st) }} ({{ ackFilterCount(st) }})
+        </button>
+        <template v-if="activeAckFilterBadges.length">
+          <span class="small muted" style="margin-left:4px">已选：</span>
+          <button
+            v-for="b in activeAckFilterBadges"
+            :key="b.id"
+            type="button"
+            class="badge badge-blue"
+            style="border:none; cursor:pointer; gap:3px"
+            title="点击移除该条件"
+            @click="removeAckFilterBadge(b)"
+          >{{ b.text }} ×</button>
+        </template>
       </div>
 
       <!-- 卡片视图（内部滚动，统一留足 hover 空间避免阴影被裁切） -->
       <div v-if="viewMode === 'card'" class="scroll-region">
-        <div class="device-grid" style="grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:14px">
+        <div v-if="!activeItems.length" class="card card-pad td-center muted" style="padding:40px">
+          当前筛选条件下暂无匹配项目
+          <div v-if="hasActiveAckFilter" style="margin-top:10px">
+            <button type="button" class="btn btn-sm" @click="resetAckFilters">重置状态筛选</button>
+          </div>
+        </div>
+        <div v-else class="device-grid" style="grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:14px">
         <div v-for="it in activeItems" :key="it.id" :data-item-id="it.id" class="device-card row-clickable" :class="{ 'card-recent': isItemRecent(it), 'locate-highlight': highlightItemId === it.id }" style="padding:18px; gap:12px" @click="onRowClick($event, it)">
           <div class="device-card-head">
             <div style="min-width:0; flex:1">
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px">
                 <span v-if="isItemRecent(it)" class="recent-badge"><span class="recent-dot" /> {{ itemAck(it)?.isStale ? '有新修改' : `近${recentDays}天更新` }}</span>
-                <span v-else-if="recentDays > 0 && isItemAcked(it)" class="ack-done-pill"><Check :size="11" /> {{ itemAck(it).label }}</span>
                 <span v-if="canSee('location') && it.location" class="badge badge-blue">{{ it.location }}</span>
                 <span v-if="canSee('category') && it.category" class="badge badge-slate">{{ it.category }}</span>
                 <span v-if="showCardStatus && it.status" :class="statusBadgeClass(it.status)">{{ it.status }}</span>
@@ -890,21 +1041,26 @@ onUnmounted(() => {
             </a>
           </div>
 
-          <div v-if="recentDays > 0 && isItemRecent(it)" class="ack-bar" @click.stop>
-            <span class="ack-bar-hint">{{ itemAck(it)?.isStale ? `有新修改（上次${itemAck(it).label}）` : '处理后不再置顶：' }}</span>
-            <div style="display:flex; gap:5px; flex-wrap:wrap">
-              <button type="button" class="ack-btn" :disabled="ackPendingId === it.id" @click="ackItem(it, 'SEEN')">已查看</button>
-              <button type="button" class="ack-btn is-confirm" :disabled="ackPendingId === it.id" @click="ackItem(it, 'CONFIRMED')">已确认</button>
-              <button type="button" class="ack-btn is-done" :disabled="ackPendingId === it.id" @click="ackItem(it, 'DONE')">已实施</button>
+          <div v-if="ackStatuses.length" class="ack-bar" :class="{ 'is-acked': isItemAcked(it) }" @click.stop>
+            <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center; flex:1">
+              <button
+                v-for="st in ackStatuses"
+                :key="st.key"
+                type="button"
+                class="ack-tag-btn"
+                :class="['ack-c-' + (st.color || 'blue'), { 'is-active': hasAckStatus(it, st.key) }]"
+                :disabled="ackPendingKey === `${it.id}:${st.key}`"
+                :title="hasAckStatus(it, st.key) ? `已标记「${st.label}」，点击取消` : `点击标记「${st.label}」（保留其他状态）`"
+                @click="ackItem(it, st.key)"
+              >
+                <Check v-if="hasAckStatus(it, st.key)" :size="11" />
+                <span>{{ st.label }}</span>
+              </button>
             </div>
-          </div>
-          <div v-else-if="recentDays > 0 && isItemAcked(it)" class="ack-bar is-acked" @click.stop>
-            <span class="small" style="color:#0f766e; display:inline-flex; align-items:center; gap:4px">
-              <Check :size="12" /> {{ itemAck(it).label }} · {{ formatRelativeTime(itemAck(it).ackedAt) }}
-            </span>
-            <button type="button" class="ack-undo-btn" :disabled="ackPendingId === it.id" @click="unackItem(it)">
-              <Undo2 :size="11" /> 撤回
+            <button v-if="isItemAcked(it)" type="button" class="ack-undo-btn" :disabled="Boolean(ackPendingKey)" title="清空该项全部状态标记" @click="unackItem(it)">
+              <Undo2 :size="11" /> 清空
             </button>
+            <span v-else-if="itemAck(it)?.isStale" class="small" style="color:#b45309; font-weight:600">待重核</span>
           </div>
         </div>
         </div>
@@ -943,19 +1099,22 @@ onUnmounted(() => {
                   <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
                     <span style="font-weight:600; color:#0f172a">{{ it.name }}</span>
                     <span v-if="isItemRecent(it)" class="recent-badge"><span class="recent-dot" /> {{ itemAck(it)?.isStale ? '有新修改' : `近${recentDays}天` }}</span>
-                    <span v-else-if="recentDays > 0 && isItemAcked(it)" class="ack-done-pill"><Check :size="11" /> {{ itemAck(it).label }}</span>
                   </div>
                   <div v-if="it.updatedAt" class="meta-updated" :class="{ 'is-recent': isItemRecent(it) }" :title="'最近修改：' + formatDateTime(it.updatedAt)">
                     <Clock :size="11" /> {{ formatRelativeTime(it.updatedAt) }}
                   </div>
-                  <div v-if="recentDays > 0 && isItemRecent(it)" style="display:flex; gap:4px; flex-wrap:wrap; margin-top:4px" @click.stop>
-                    <button type="button" class="ack-btn is-xs" :disabled="ackPendingId === it.id" @click="ackItem(it, 'SEEN')">已查看</button>
-                    <button type="button" class="ack-btn is-xs is-confirm" :disabled="ackPendingId === it.id" @click="ackItem(it, 'CONFIRMED')">已确认</button>
-                    <button type="button" class="ack-btn is-xs is-done" :disabled="ackPendingId === it.id" @click="ackItem(it, 'DONE')">已实施</button>
-                  </div>
-                  <div v-else-if="recentDays > 0 && isItemAcked(it)" style="margin-top:3px" @click.stop>
-                    <button type="button" class="ack-undo-btn" :disabled="ackPendingId === it.id" @click="unackItem(it)">
-                      <Undo2 :size="10" /> 撤回提醒
+                  <div v-if="ackStatuses.length" style="display:flex; gap:4px; flex-wrap:wrap; margin-top:4px; align-items:center" @click.stop>
+                    <button
+                      v-for="st in ackStatuses"
+                      :key="st.key"
+                      type="button"
+                      class="ack-tag-btn is-xs"
+                      :class="['ack-c-' + (st.color || 'blue'), { 'is-active': hasAckStatus(it, st.key) }]"
+                      :disabled="ackPendingKey === `${it.id}:${st.key}`"
+                      @click="ackItem(it, st.key)"
+                    >
+                      <Check v-if="hasAckStatus(it, st.key)" :size="10" />
+                      <span>{{ st.label }}</span>
                     </button>
                   </div>
                   <div v-if="showNativeRemarkSub && it.remark" class="small muted" style="margin-top:3px; line-height:1.4">{{ it.remark }}</div>
@@ -1032,11 +1191,12 @@ onUnmounted(() => {
       :show-recent="recentDays > 0"
       :recent-days="recentDays"
       :allow-columns="data?.allowColumns || []"
-      :allow-ack="recentDays > 0"
+      :allow-ack="ackStatuses.length > 0"
+      :ack-statuses="ackStatuses"
       :ack-info="itemAck(detailItem)"
       @close="detailItem = null"
       @preview="att => previewImg = att"
-      @ack="(it, st) => ackItem(it, st)"
+      @ack="(it, st, chk) => ackItem(it, st, chk)"
       @unack="it => unackItem(it)"
     />
 

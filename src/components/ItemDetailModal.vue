@@ -27,13 +27,21 @@ const props = defineProps({
   recentDays: { type: Number, default: 7 },
   allowColumns: { type: Array, default: () => [] },
   allowAck: { type: Boolean, default: false },
+  ackStatuses: { type: Array, default: () => [] },
   ackInfo: { type: Object, default: null }
 })
 
 const emit = defineEmits(['close', 'edit', 'delete', 'preview', 'ack', 'unack'])
 
+const activeAckSet = computed(() => {
+  if (!props.ackInfo || props.ackInfo.isStale) return new Set()
+  const arr = props.ackInfo.statuses?.length
+    ? props.ackInfo.statuses
+    : (props.ackInfo.status ? [props.ackInfo.status] : [])
+  return new Set(arr)
+})
 const isItemWithinRecent = computed(() => props.showRecent && isRecentlyUpdated(props.item, props.recentDays))
-const isAckValid = computed(() => Boolean(props.ackInfo && !props.ackInfo.isStale))
+const isAckValid = computed(() => activeAckSet.value.size > 0)
 const isPendingRecent = computed(() => isItemWithinRecent.value && !isAckValid.value)
 
 const allowSet = computed(() => new Set(props.allowColumns || []))
@@ -132,7 +140,15 @@ function displayColValue(col) {
         <div style="min-width:0; flex:1">
           <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center">
             <span v-if="isPendingRecent" class="recent-badge"><span class="recent-dot" /> 近{{ recentDays }}天更新 · {{ formatRelativeTime(item.updatedAt) }}</span>
-            <span v-else-if="allowAck && isAckValid" class="ack-done-pill"><Check :size="11" /> {{ ackInfo.label }}</span>
+            <template v-else-if="allowAck && isAckValid">
+              <span
+                v-for="st in ackStatuses.filter(s => activeAckSet.has(s.key))"
+                :key="st.key"
+                class="ack-tag-btn is-active is-xs"
+                :class="'ack-c-' + (st.color || 'blue')"
+                style="cursor:default"
+              ><Check :size="10" /> {{ st.label }}</span>
+            </template>
             <span v-if="canSee('category') && item.category" class="badge badge-slate">{{ item.category }}</span>
             <span v-if="canSee('location') && item.location" class="badge badge-blue">{{ item.location }}</span>
             <span v-if="showHeaderStatus && item.status" :class="statusBadgeClass(item.status)">{{ item.status }}</span>
@@ -151,25 +167,31 @@ function displayColValue(col) {
           <div style="display:flex; align-items:center; justify-content:space-between; width:100%; flex-wrap:wrap; gap:6px">
             <span style="display:inline-flex; align-items:center; gap:6px">
               <span class="recent-dot" />
-              {{ ackInfo?.isStale ? `此项有新修改（上次「${ackInfo.label}」已失效）` : `此项在最近 ${recentDays} 天内有更新` }}
+              {{ ackInfo?.isStale ? `此项有新修改（上次标记已失效，请重新确认）` : `此项在最近 ${recentDays} 天内有更新` }}
             </span>
             <span class="num small" style="color:#334155">{{ formatDateTime(item.updatedAt) }}</span>
           </div>
-          <div v-if="allowAck" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px; width:100%; align-items:center">
-            <span class="small muted" style="font-weight:500">标记处理状态（不再置顶）：</span>
-            <button type="button" class="ack-btn" @click="$emit('ack', item, 'SEEN')">已查看</button>
-            <button type="button" class="ack-btn is-confirm" @click="$emit('ack', item, 'CONFIRMED')">已确认</button>
-            <button type="button" class="ack-btn is-done" @click="$emit('ack', item, 'DONE')">已实施</button>
-          </div>
         </div>
-        <div v-else-if="allowAck && isAckValid" class="detail-ack-banner">
-          <span style="display:inline-flex; align-items:center; gap:6px">
-            <Check :size="14" /> 已标记为 <strong>{{ ackInfo.label }}</strong>
-            <span class="small muted">（{{ formatDateTime(ackInfo.ackedAt) }}）</span>
-          </span>
-          <button type="button" class="ack-undo-btn" @click="$emit('unack', item)">
-            <Undo2 :size="12" /> 撤回提醒
-          </button>
+        <div v-if="allowAck && ackStatuses.length" class="detail-ack-banner">
+          <div style="display:flex; align-items:center; justify-content:space-between; width:100%; flex-wrap:wrap; gap:6px">
+            <span class="small bold" style="color:#0f172a">施工与确认状态（可多选累计保留）</span>
+            <button v-if="isAckValid" type="button" class="ack-undo-btn" @click="$emit('unack', item)">
+              <Undo2 :size="11" /> 清空标记
+            </button>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; width:100%">
+            <button
+              v-for="st in ackStatuses"
+              :key="st.key"
+              type="button"
+              class="ack-tag-btn"
+              :class="['ack-c-' + (st.color || 'blue'), { 'is-active': activeAckSet.has(st.key) }]"
+              @click="$emit('ack', item, st.key, !activeAckSet.has(st.key))"
+            >
+              <Check v-if="activeAckSet.has(st.key)" :size="11" />
+              <span>{{ st.label }}</span>
+            </button>
+          </div>
         </div>
         <!-- 金额汇总卡 -->
         <div v-if="hasMoneyRow" class="detail-price-grid">

@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
-import { X, Plus, Trash2, Copy, Share2, Lock, Eye, EyeOff, CheckCircle2 } from 'lucide-vue-next'
+import { X, Plus, Trash2, Copy, Share2, Lock, Eye, EyeOff, CheckCircle2, ArrowUp, ArrowDown, RotateCcw } from 'lucide-vue-next'
 import { api } from '../api.js'
 import { askConfirm } from '../confirm.js'
 
@@ -64,6 +64,45 @@ const formExpireDays = ref(0)
 const formRecentDays = ref(7)
 const formGroups = ref([])
 const formColumns = ref([])
+const formAckStatuses = ref([])
+const newAckLabel = ref('')
+const newAckColor = ref('blue')
+const DEFAULT_ACK_STATUSES = [
+  { key: 'SEEN', label: '已查看', color: 'slate' },
+  { key: 'CONFIRMED', label: '已确认', color: 'blue' },
+  { key: 'DONE', label: '已实施', color: 'teal' },
+  { key: 'ACCEPTED', label: '已验收', color: 'green' }
+]
+const ACK_COLOR_OPTIONS = [
+  { value: 'slate', label: '灰' },
+  { value: 'blue', label: '蓝' },
+  { value: 'teal', label: '青' },
+  { value: 'green', label: '绿' },
+  { value: 'amber', label: '橙' },
+  { value: 'purple', label: '紫' },
+  { value: 'rose', label: '玫' }
+]
+function cloneDefaultAckStatuses() {
+  return DEFAULT_ACK_STATUSES.map(s => ({ ...s }))
+}
+function addAckStatus() {
+  const label = newAckLabel.value.trim()
+  if (!label) return
+  const key = 'ST_' + Math.random().toString(36).slice(2, 7).toUpperCase()
+  formAckStatuses.value.push({ key, label: label.slice(0, 16), color: newAckColor.value })
+  newAckLabel.value = ''
+}
+function moveAckStatus(idx, delta) {
+  const target = idx + delta
+  if (target < 0 || target >= formAckStatuses.value.length) return
+  const arr = [...formAckStatuses.value]
+  const [item] = arr.splice(idx, 1)
+  arr.splice(target, 0, item)
+  formAckStatuses.value = arr
+}
+function removeAckStatus(idx) {
+  formAckStatuses.value.splice(idx, 1)
+}
 const RECENT_PRESETS = [
   { value: 0, label: '关闭' },
   { value: 1, label: '1 天' },
@@ -119,6 +158,8 @@ function startCreate() {
   formRecentDays.value = 7
   formGroups.value = [...props.groups.map(g => g.code), DOCS_GROUP_CODE]
   formColumns.value = [...allColKeys.value]
+  formAckStatuses.value = cloneDefaultAckStatuses()
+  newAckLabel.value = ''
   showForm.value = true
 }
 
@@ -131,6 +172,10 @@ function startEdit(s) {
     ? [...s.allowGroups]
     : [...props.groups.map(g => g.code), DOCS_GROUP_CODE]
   formColumns.value = s.allowColumns?.length ? [...s.allowColumns] : [...allColKeys.value]
+  formAckStatuses.value = s.ackStatuses?.length
+    ? s.ackStatuses.map(a => ({ ...a }))
+    : cloneDefaultAckStatuses()
+  newAckLabel.value = ''
   showForm.value = true
 }
 
@@ -164,6 +209,7 @@ async function save() {
       allowColumns: formColumns.value,
       expireDays: Number(formExpireDays.value || 0),
       recentDays: Math.min(90, Math.max(0, Number(formRecentDays.value ?? 7))),
+      ackStatuses: formAckStatuses.value.filter(s => s.label && s.label.trim()),
       enabled: true
     }
     if (editingId.value) {
@@ -278,6 +324,37 @@ async function copyLink(token) {
           </div>
 
           <div style="margin-bottom:10px">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin-bottom:6px">
+              <span class="small bold">确认 / 施工状态标签（可自定义，累计保留不覆盖）</span>
+              <button type="button" class="btn btn-sm" style="padding:2px 8px; font-size:11.5px" @click="formAckStatuses = cloneDefaultAckStatuses()">
+                <RotateCcw :size="11" /> 恢复默认 4 状态
+              </button>
+            </div>
+            <div style="background:#fff; border:1px solid var(--border); border-radius:8px; padding:8px; display:flex; flex-direction:column; gap:6px">
+              <div v-for="(st, idx) in formAckStatuses" :key="st.key" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
+                <span class="num small muted" style="width:18px; text-align:center">{{ idx + 1 }}</span>
+                <input v-model="st.label" placeholder="状态名称" style="width:120px; padding:4px 8px; border:1px solid var(--border-strong); border-radius:6px; font-size:12.5px" />
+                <select v-model="st.color" style="padding:4px 6px; border:1px solid var(--border-strong); border-radius:6px; font-size:12px">
+                  <option v-for="c in ACK_COLOR_OPTIONS" :key="c.value" :value="c.value">{{ c.label }}色</option>
+                </select>
+                <span class="ack-tag-btn is-active" :class="'ack-c-' + (st.color || 'blue')" style="cursor:default">✓ {{ st.label || '预览' }}</span>
+                <div style="margin-left:auto; display:flex; gap:3px">
+                  <button type="button" class="btn btn-sm btn-icon" style="padding:3px" :disabled="idx === 0" @click="moveAckStatus(idx, -1)"><ArrowUp :size="12" /></button>
+                  <button type="button" class="btn btn-sm btn-icon" style="padding:3px" :disabled="idx === formAckStatuses.length - 1" @click="moveAckStatus(idx, 1)"><ArrowDown :size="12" /></button>
+                  <button type="button" class="btn btn-sm btn-icon btn-danger" style="padding:3px" @click="removeAckStatus(idx)"><Trash2 :size="12" /></button>
+                </div>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; padding-top:4px; border-top:1px dashed var(--border)">
+                <input v-model="newAckLabel" placeholder="新增状态，如：已复尺 / 需返工" style="flex:1; min-width:150px; padding:4px 8px; border:1px solid var(--border-strong); border-radius:6px; font-size:12.5px" @keyup.enter="addAckStatus" />
+                <select v-model="newAckColor" style="padding:4px 6px; border:1px solid var(--border-strong); border-radius:6px; font-size:12px">
+                  <option v-for="c in ACK_COLOR_OPTIONS" :key="c.value" :value="c.value">{{ c.label }}色</option>
+                </select>
+                <button type="button" class="btn btn-sm btn-primary" @click="addAckStatus"><Plus :size="12" /> 添加</button>
+              </div>
+            </div>
+          </div>
+
+          <div style="margin-bottom:10px">
             <div class="small bold" style="margin-bottom:5px">允许查看的菜单</div>
             <div style="display:flex; gap:10px; flex-wrap:wrap">
               <label v-for="g in groups" :key="g.code" class="small" style="display:flex; align-items:center; gap:4px; cursor:pointer">
@@ -362,12 +439,19 @@ async function copyLink(token) {
             <div v-if="expandedAckId === s.id" class="share-acks-panel">
               <div v-if="acksLoadingId === s.id" class="small muted">正在加载确认记录...</div>
               <div v-else-if="!(acksMap[s.id] || []).length" class="small muted">对方暂未标记任何「已查看 / 已确认 / 已实施」。</div>
-              <div v-else style="display:flex; flex-direction:column; gap:5px">
+              <div v-else style="display:flex; flex-direction:column; gap:6px">
                 <div v-for="a in acksMap[s.id]" :key="a.itemId" class="share-ack-row">
-                  <span class="badge" :class="a.isStale ? 'badge-amber' : (a.status === 'DONE' ? 'badge-green' : (a.status === 'CONFIRMED' ? 'badge-blue' : 'badge-slate'))">
-                    {{ a.label }}
-                  </span>
                   <span class="small bold" style="color:#0f172a">{{ a.itemGroupName }} · {{ a.itemName }}</span>
+                  <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center">
+                    <span
+                      v-for="d in (a.details?.length ? a.details : [{ key: a.status, label: a.label, color: 'blue', time: a.ackedAt }])"
+                      :key="d.key"
+                      class="ack-tag-btn is-active is-xs"
+                      :class="'ack-c-' + (d.color || 'blue')"
+                      :title="d.time ? '标记时间：' + String(d.time).replace('T', ' ').slice(0, 16) : ''"
+                      style="cursor:default"
+                    >✓ {{ d.label }}</span>
+                  </div>
                   <span v-if="a.isStale" class="badge badge-amber" style="font-size:10px">此后又有新修改</span>
                   <span class="small muted num" style="margin-left:auto">{{ String(a.ackedAt || '').replace('T', ' ').slice(0, 16) }}</span>
                 </div>
