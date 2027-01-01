@@ -1,6 +1,6 @@
 <script setup>
-import { ref, computed, watch } from 'vue'
-import { X, Plus, Trash2, ArrowUp, ArrowDown, Copy, RotateCcw, CheckCircle2, Milestone } from 'lucide-vue-next'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { X, Plus, Trash2, ArrowUp, ArrowDown, Copy, RotateCcw, CheckCircle2, Milestone, GripVertical } from 'lucide-vue-next'
 import { api } from '../api.js'
 import { askConfirm } from '../confirm.js'
 import { DEFAULT_STAGES, cloneDefaultStages, parseStages, formatStagesTemplateText } from '../stages.js'
@@ -16,6 +16,92 @@ const currentStage = ref('')
 const newName = ref('')
 const newDesc = ref('')
 const saving = ref(false)
+const listWrapRef = ref(null)
+const modalBodyRef = ref(null)
+
+// 拖拽排序状态（基于 Pointer Events，同时兼容 PC 鼠标与手机触控）
+const dragIdx = ref(-1)
+const dropIdx = ref(-1)
+const dropPos = ref('after')
+
+function onHandlePointerDown(idx, e) {
+  if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return
+  e.preventDefault()
+  dragIdx.value = idx
+  dropIdx.value = idx
+  dropPos.value = 'after'
+  window.addEventListener('pointermove', onWindowPointerMove, { passive: false })
+  window.addEventListener('pointerup', onWindowPointerUp)
+  window.addEventListener('pointercancel', onWindowPointerCancel)
+}
+
+function onWindowPointerMove(e) {
+  if (dragIdx.value < 0) return
+  e.preventDefault()
+  const y = e.clientY
+
+  // 接近弹窗滚动区边缘时自动滚动
+  const bodyEl = modalBodyRef.value
+  if (bodyEl) {
+    const br = bodyEl.getBoundingClientRect()
+    if (y < br.top + 36) bodyEl.scrollTop -= 12
+    else if (y > br.bottom - 36) bodyEl.scrollTop += 12
+  }
+
+  const wrap = listWrapRef.value
+  if (!wrap) return
+  const rows = Array.from(wrap.querySelectorAll('.stage-edit-row'))
+  if (!rows.length) return
+
+  let matchedIdx = rows.length - 1
+  let matchedPos = 'after'
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i].getBoundingClientRect()
+    const mid = r.top + r.height / 2
+    if (y < mid) {
+      matchedIdx = i
+      matchedPos = 'before'
+      break
+    }
+    if (y <= r.bottom) {
+      matchedIdx = i
+      matchedPos = 'after'
+      break
+    }
+  }
+  dropIdx.value = matchedIdx
+  dropPos.value = matchedPos
+}
+
+function finishDrag(commit) {
+  window.removeEventListener('pointermove', onWindowPointerMove)
+  window.removeEventListener('pointerup', onWindowPointerUp)
+  window.removeEventListener('pointercancel', onWindowPointerCancel)
+  const from = dragIdx.value
+  const to = dropIdx.value
+  const pos = dropPos.value
+  dragIdx.value = -1
+  dropIdx.value = -1
+  if (!commit || from < 0 || to < 0) return
+  let insertAt = pos === 'before' ? to : to + 1
+  if (insertAt > from) insertAt -= 1
+  if (insertAt !== from && insertAt >= 0 && insertAt < stages.value.length) {
+    const arr = [...stages.value]
+    const [item] = arr.splice(from, 1)
+    arr.splice(insertAt, 0, item)
+    stages.value = arr
+  }
+}
+
+function onWindowPointerUp() {
+  finishDrag(true)
+}
+
+function onWindowPointerCancel() {
+  finishDrag(false)
+}
+
+onBeforeUnmount(() => finishDrag(false))
 
 watch(
   () => props.visible,
@@ -127,10 +213,10 @@ async function save() {
           <button class="btn btn-sm btn-icon" @click="$emit('close')"><X :size="16" /></button>
         </div>
 
-        <div class="modal-body" style="max-height: 70vh; overflow-y: auto">
+        <div ref="modalBodyRef" class="modal-body" style="max-height: 70vh; overflow-y: auto">
           <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px">
             <p class="small muted" style="margin:0">
-              可自由增删阶段、调整顺序，并点击左侧圆点标记<strong>当前所处阶段</strong>。保存后会在总览页、顶栏与只读分享页同步展示。
+              可自由增删阶段、<strong>拖拽左侧手柄</strong>调整顺序，并点击圆点标记<strong>当前所处阶段</strong>。保存后会在总览页、顶栏与只读分享页同步展示。
             </p>
             <div style="display:flex; gap:6px; flex-wrap:wrap">
               <button type="button" class="btn btn-sm btn-primary" @click="applyDefaultTemplate">
@@ -152,14 +238,29 @@ async function save() {
             </div>
           </div>
 
-          <!-- 阶段列表 -->
-          <div v-else style="display:flex; flex-direction:column; gap:7px; margin-bottom:14px">
+          <!-- 阶段列表（支持拖拽排序） -->
+          <div v-else ref="listWrapRef" class="stage-drag-list" :class="{ 'is-sorting': dragIdx >= 0 }">
             <div
               v-for="(s, idx) in stages"
               :key="s.key"
               class="stage-edit-row"
-              :class="{ 'is-current': currentIdx === idx }"
+              :class="{
+                'is-current': currentIdx === idx,
+                'is-dragging': dragIdx === idx,
+                'drop-before': dragIdx >= 0 && dragIdx !== idx && dropIdx === idx && dropPos === 'before',
+                'drop-after': dragIdx >= 0 && dragIdx !== idx && dropIdx === idx && dropPos === 'after'
+              }"
             >
+              <button
+                type="button"
+                class="stage-drag-handle"
+                title="按住拖动调整顺序"
+                aria-label="拖动调整顺序"
+                @pointerdown="onHandlePointerDown(idx, $event)"
+              >
+                <GripVertical :size="15" />
+              </button>
+
               <button
                 type="button"
                 class="stage-cur-btn"
@@ -203,13 +304,13 @@ async function save() {
             <input
               v-model="newName"
               placeholder="新增阶段名，如：全屋定制复尺"
-              style="width:190px; padding:7px 10px; border:1px solid var(--border-strong); border-radius:7px; font-size:13px"
+              style="width:190px; padding:7px 10px; border:1px solid var(--input-border); border-radius:7px; font-size:13px"
               @keyup.enter="addStage"
             />
             <input
               v-model="newDesc"
               placeholder="说明（选填）"
-              style="flex:1; min-width:180px; padding:7px 10px; border:1px solid var(--border-strong); border-radius:7px; font-size:13px"
+              style="flex:1; min-width:180px; padding:7px 10px; border:1px solid var(--input-border); border-radius:7px; font-size:13px"
               @keyup.enter="addStage"
             />
             <button type="button" class="btn btn-primary btn-sm" @click="addStage">
