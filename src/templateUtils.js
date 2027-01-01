@@ -95,6 +95,7 @@ export function parseUpdatedAt(val) {
 }
 
 export function isRecentlyUpdated(item, days = RECENT_DAYS) {
+  if (!days || days <= 0) return false
   const ms = parseUpdatedAt(item?.updatedAt)
   if (!ms) return false
   const diff = Date.now() - ms
@@ -103,6 +104,7 @@ export function isRecentlyUpdated(item, days = RECENT_DAYS) {
 
 export function sortRecentFirst(items, days = RECENT_DAYS) {
   if (!Array.isArray(items)) return []
+  if (!days || days <= 0) return items
   return items
     .map((item, idx) => ({
       item,

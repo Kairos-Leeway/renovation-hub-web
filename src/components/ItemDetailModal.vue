@@ -24,6 +24,7 @@ const props = defineProps({
   template: { type: Object, default: null },
   readonly: { type: Boolean, default: false },
   showRecent: { type: Boolean, default: false },
+  recentDays: { type: Number, default: 7 },
   allowColumns: { type: Array, default: () => [] }
 })
 
@@ -124,13 +125,13 @@ function displayColValue(col) {
       <div class="modal-head" style="align-items:flex-start; gap:12px">
         <div style="min-width:0; flex:1">
           <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; align-items:center">
-            <span v-if="showRecent && isRecentlyUpdated(item)" class="recent-badge"><span class="recent-dot" /> 近7天更新 · {{ formatRelativeTime(item.updatedAt) }}</span>
+            <span v-if="showRecent && isRecentlyUpdated(item, recentDays)" class="recent-badge"><span class="recent-dot" /> 近{{ recentDays }}天更新 · {{ formatRelativeTime(item.updatedAt) }}</span>
             <span v-if="canSee('category') && item.category" class="badge badge-slate">{{ item.category }}</span>
             <span v-if="canSee('location') && item.location" class="badge badge-blue">{{ item.location }}</span>
             <span v-if="showHeaderStatus && item.status" :class="statusBadgeClass(item.status)">{{ item.status }}</span>
           </div>
           <h3 style="font-size:17px; line-height:1.35; color:#0f172a; word-break:break-word">{{ item.name }}</h3>
-          <div v-if="item.updatedAt" class="meta-updated" :class="{ 'is-recent': showRecent && isRecentlyUpdated(item) }">
+          <div v-if="item.updatedAt" class="meta-updated" :class="{ 'is-recent': showRecent && isRecentlyUpdated(item, recentDays) }">
             <Clock :size="11" />
             <span>最近修改：{{ formatDateTime(item.updatedAt) }}（{{ formatRelativeTime(item.updatedAt) }}）</span>
           </div>
@@ -139,9 +140,9 @@ function displayColValue(col) {
       </div>
 
       <div class="modal-body" style="display:flex; flex-direction:column; gap:14px">
-        <div v-if="showRecent && isRecentlyUpdated(item)" class="detail-recent-banner">
+        <div v-if="showRecent && isRecentlyUpdated(item, recentDays)" class="detail-recent-banner">
           <span style="display:inline-flex; align-items:center; gap:6px">
-            <span class="recent-dot" /> 此项在最近 7 天内有更新
+            <span class="recent-dot" /> 此项在最近 {{ recentDays }} 天内有更新
           </span>
           <span class="num small" style="color:#334155">{{ formatDateTime(item.updatedAt) }}</span>
         </div>

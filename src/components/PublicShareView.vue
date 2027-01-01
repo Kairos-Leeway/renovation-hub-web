@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { Lock, Image as ImageIcon, ExternalLink, Search, LayoutGrid, List, FileSpreadsheet, FileText, FileCode, Paperclip, Clock, X } from 'lucide-vue-next'
 import { api, fmtMoney, fmtDiff } from '../api.js'
-import { getListColumns, getColRawValue, isNativeFieldKey, resolveCellHref, formatLinkLabel, formatExtraValue, statusBadgeClass, isRecentlyUpdated, sortRecentFirst, formatDateTime, formatRelativeTime } from '../templateUtils.js'
+import { getListColumns, getColRawValue, isNativeFieldKey, resolveCellHref, formatLinkLabel, formatExtraValue, statusBadgeClass, isRecentlyUpdated, sortRecentFirst, formatDateTime, formatRelativeTime, RECENT_DAYS } from '../templateUtils.js'
 import Lightbox from './Lightbox.vue'
 import ItemDetailModal from './ItemDetailModal.vue'
 
@@ -47,6 +47,11 @@ function getHref(col, rawVal) {
 const allowCols = computed(() => new Set(data.value?.allowColumns || []))
 const allColsAllowed = computed(() => !data.value?.allowColumns?.length)
 const canSee = (key) => allColsAllowed.value || allowCols.value.has(key)
+const recentDays = computed(() => {
+  const n = data.value?.recentDays
+  return typeof n === 'number' && Number.isFinite(n) ? n : RECENT_DAYS
+})
+const isItemRecent = (it) => isRecentlyUpdated(it, recentDays.value)
 
 const groups = computed(() => data.value?.groups || [])
 const activeGroup = computed(() => groups.value.find(g => g.code === activeCode.value) || groups.value[0] || null)
@@ -109,10 +114,10 @@ const activeItems = computed(() => {
         [it.name, it.model, it.category, it.location, it.remark, it.bodySize, it.cutoutSize, it.powerWaterGas]
           .some(v => (v || '').toLowerCase().includes(kw))
       )
-  return sortRecentFirst(base)
+  return sortRecentFirst(base, recentDays.value)
 })
 
-const recentCount = computed(() => activeItems.value.filter(it => isRecentlyUpdated(it)).length)
+const recentCount = computed(() => activeItems.value.filter(it => isItemRecent(it)).length)
 
 const groupCountMap = computed(() => {
   const map = {}
@@ -124,8 +129,9 @@ const groupCountMap = computed(() => {
 
 const groupRecentMap = computed(() => {
   const map = {}
+  if (recentDays.value <= 0) return map
   for (const it of (data.value?.items || [])) {
-    if (isRecentlyUpdated(it)) {
+    if (isItemRecent(it)) {
       map[it.itemGroup] = (map[it.itemGroup] || 0) + 1
     }
   }
@@ -220,11 +226,11 @@ onMounted(async () => {
 
     <main v-else style="width:100%; max-width:100%; margin:0; padding:12px 18px 16px; flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden">
       <!-- 进入分享页时的近期更新提醒 -->
-      <div v-if="showUpdateNotice && totalRecentCount > 0" class="share-update-banner">
+      <div v-if="showUpdateNotice && recentDays > 0 && totalRecentCount > 0" class="share-update-banner">
         <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; min-width:0">
           <span class="recent-dot" />
           <strong>最近有更新</strong>
-          <span>近 7 天共 <strong>{{ totalRecentCount }}</strong> 项变动：</span>
+          <span>近 {{ recentDays }} 天共 <strong>{{ totalRecentCount }}</strong> 项变动：</span>
           <button
             v-for="ug in updatedGroups"
             :key="ug.code"
@@ -259,7 +265,7 @@ onMounted(async () => {
           >
             <span>{{ g.name }}</span>
             <span style="opacity:0.75; margin-left:3px; font-size:11.5px">({{ groupCountMap[g.code] || 0 }})</span>
-            <span v-if="groupRecentMap[g.code]" class="tab-update-badge" :title="`近 7 天有 ${groupRecentMap[g.code]} 项更新`">
+            <span v-if="groupRecentMap[g.code]" class="tab-update-badge" :title="`近 ${recentDays} 天有 ${groupRecentMap[g.code]} 项更新`">
               {{ groupRecentMap[g.code] }}
             </span>
           </button>
@@ -302,24 +308,24 @@ onMounted(async () => {
           <strong class="num" style="color:#d97706">¥ {{ fmtMoney(summaryStats.remaining) }}</strong>
         </div>
         <div v-if="recentCount > 0" class="recent-summary-pill">
-          <span class="recent-dot" /> 近7天更新 {{ recentCount }} 项
+          <span class="recent-dot" /> 近{{ recentDays }}天更新 {{ recentCount }} 项
         </div>
       </div>
 
       <!-- 卡片视图（内部滚动） -->
       <div v-if="viewMode === 'card'" class="scroll-region" style="padding-bottom:8px">
         <div class="device-grid" style="grid-template-columns:repeat(auto-fill, minmax(340px, 1fr)); gap:14px">
-        <div v-for="it in activeItems" :key="it.id" class="device-card row-clickable" :class="{ 'card-recent': isRecentlyUpdated(it) }" style="padding:18px; gap:12px" @click="onRowClick($event, it)">
+        <div v-for="it in activeItems" :key="it.id" class="device-card row-clickable" :class="{ 'card-recent': isItemRecent(it) }" style="padding:18px; gap:12px" @click="onRowClick($event, it)">
           <div class="device-card-head">
             <div style="min-width:0; flex:1">
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px">
-                <span v-if="isRecentlyUpdated(it)" class="recent-badge"><span class="recent-dot" /> 近7天更新</span>
+                <span v-if="isItemRecent(it)" class="recent-badge"><span class="recent-dot" /> 近{{ recentDays }}天更新</span>
                 <span v-if="canSee('location') && it.location" class="badge badge-blue">{{ it.location }}</span>
                 <span v-if="canSee('category') && it.category" class="badge badge-slate">{{ it.category }}</span>
                 <span v-if="showCardStatus && it.status" :class="statusBadgeClass(it.status)">{{ it.status }}</span>
               </div>
               <div class="device-name" style="font-size:16px; line-height:1.4">{{ it.name }}</div>
-              <div v-if="it.updatedAt" class="meta-updated" :class="{ 'is-recent': isRecentlyUpdated(it) }" :title="'最近修改：' + formatDateTime(it.updatedAt)">
+              <div v-if="it.updatedAt" class="meta-updated" :class="{ 'is-recent': isItemRecent(it) }" :title="'最近修改：' + formatDateTime(it.updatedAt)">
                 <Clock :size="11" /> {{ formatRelativeTime(it.updatedAt) }} · {{ formatDateTime(it.updatedAt) }}
               </div>
               <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; align-items:center">
@@ -403,15 +409,15 @@ onMounted(async () => {
             </thead>
             <Transition name="chip-swap" mode="out-in">
           <tbody :key="activeCode">
-              <tr v-for="(it, idx) in activeItems" :key="it.id" class="row-clickable" :class="{ 'row-recent': isRecentlyUpdated(it) }" :style="!isRecentlyUpdated(it) && idx % 2 === 1 ? 'background:#fafcff' : ''" @click="onRowClick($event, it)">
+              <tr v-for="(it, idx) in activeItems" :key="it.id" class="row-clickable" :class="{ 'row-recent': isItemRecent(it) }" :style="!isItemRecent(it) && idx % 2 === 1 ? 'background:#fafcff' : ''" @click="onRowClick($event, it)">
                 <td v-if="canSee('category')" style="white-space:nowrap"><span class="badge badge-slate">{{ it.category }}</span></td>
                 <td v-if="canSee('location')" class="muted" style="white-space:nowrap">{{ it.location }}</td>
                 <td style="min-width:190px; max-width:280px; line-height:1.45">
                   <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
                     <span style="font-weight:600; color:#0f172a">{{ it.name }}</span>
-                    <span v-if="isRecentlyUpdated(it)" class="recent-badge"><span class="recent-dot" /> 近7天</span>
+                    <span v-if="isItemRecent(it)" class="recent-badge"><span class="recent-dot" /> 近{{ recentDays }}天</span>
                   </div>
-                  <div v-if="it.updatedAt" class="meta-updated" :class="{ 'is-recent': isRecentlyUpdated(it) }" :title="'最近修改：' + formatDateTime(it.updatedAt)">
+                  <div v-if="it.updatedAt" class="meta-updated" :class="{ 'is-recent': isItemRecent(it) }" :title="'最近修改：' + formatDateTime(it.updatedAt)">
                     <Clock :size="11" /> {{ formatRelativeTime(it.updatedAt) }}
                   </div>
                   <div v-if="showNativeRemarkSub && it.remark" class="small muted" style="margin-top:3px; line-height:1.4">{{ it.remark }}</div>
@@ -484,7 +490,8 @@ onMounted(async () => {
       :item="detailItem"
       :template="activeTemplate"
       :readonly="true"
-      :show-recent="true"
+      :show-recent="recentDays > 0"
+      :recent-days="recentDays"
       :allow-columns="data?.allowColumns || []"
       @close="detailItem = null"
       @preview="att => previewImg = att"

@@ -39,8 +39,17 @@ const saving = ref(false)
 
 const formTitle = ref('')
 const formExpireDays = ref(0)
+const formRecentDays = ref(7)
 const formGroups = ref([])
 const formColumns = ref([])
+const RECENT_PRESETS = [
+  { value: 0, label: '关闭' },
+  { value: 1, label: '1 天' },
+  { value: 3, label: '3 天' },
+  { value: 7, label: '7 天' },
+  { value: 14, label: '14 天' },
+  { value: 30, label: '30 天' }
+]
 
 const customColumns = computed(() => {
   const seen = new Set()
@@ -85,6 +94,7 @@ function startCreate() {
   editingId.value = null
   formTitle.value = ''
   formExpireDays.value = 30
+  formRecentDays.value = 7
   formGroups.value = props.groups.map(g => g.code)
   formColumns.value = [...allColKeys.value]
   showForm.value = true
@@ -94,6 +104,7 @@ function startEdit(s) {
   editingId.value = s.id
   formTitle.value = s.title
   formExpireDays.value = 0
+  formRecentDays.value = s.recentDays ?? 7
   formGroups.value = s.allowGroups?.length ? [...s.allowGroups] : props.groups.map(g => g.code)
   formColumns.value = s.allowColumns?.length ? [...s.allowColumns] : [...allColKeys.value]
   showForm.value = true
@@ -124,6 +135,7 @@ async function save() {
       allowGroups: formGroups.value,
       allowColumns: formColumns.value,
       expireDays: Number(formExpireDays.value || 0),
+      recentDays: Math.min(90, Math.max(0, Number(formRecentDays.value ?? 7))),
       enabled: true
     }
     if (editingId.value) {
@@ -216,6 +228,25 @@ async function copyLink(token) {
                 <option :value="90">90 天</option>
               </select>
             </div>
+            <div class="form-field full">
+              <label>最近更新提醒范围（0 = 关闭高亮与提醒）</label>
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
+                <button
+                  v-for="p in RECENT_PRESETS"
+                  :key="p.value"
+                  type="button"
+                  class="chip"
+                  :class="{ active: Number(formRecentDays) === p.value }"
+                  style="padding:3px 10px; font-size:12px"
+                  @click="formRecentDays = p.value"
+                >{{ p.label }}</button>
+                <span style="display:inline-flex; align-items:center; gap:4px; margin-left:4px" class="small muted">
+                  自定义
+                  <input v-model.number="formRecentDays" type="number" min="0" max="90" style="width:62px; padding:4px 7px; font-size:12.5px" />
+                  天
+                </span>
+              </div>
+            </div>
           </div>
 
           <div style="margin-bottom:10px">
@@ -275,7 +306,9 @@ async function copyLink(token) {
               <span class="badge" :class="s.enabled ? 'badge-green' : 'badge-slate'">{{ s.enabled ? '启用中' : '已停用' }}</span>
               <span class="small muted">
                 菜单：{{ s.allowGroups?.length ? s.allowGroups.length + ' 个' : '全部' }} ·
-                列：{{ s.allowColumns?.length ? s.allowColumns.length + ' 列' : '全部' }}
+                列：{{ s.allowColumns?.length ? s.allowColumns.length + ' 列' : '全部' }} ·
+                <span v-if="(s.recentDays ?? 7) > 0">更新提醒：近 {{ s.recentDays ?? 7 }} 天</span>
+                <span v-else>更新提醒：关闭</span>
                 <template v-if="s.expiresAt"> · 有效期至 {{ String(s.expiresAt).slice(0, 10) }}</template>
               </span>
               <div style="margin-left:auto; display:flex; gap:6px">
