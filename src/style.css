@@ -3000,3 +3000,197 @@ tr.row-recent:hover {
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
+
+/* 上下错落时间轴步骤条（消除拥挤，悬停显示完整备注） */
+.stage-stagger-track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 740px;
+  height: 126px;
+  padding: 4px 28px;
+  box-sizing: border-box;
+}
+.stage-stagger-line {
+  position: absolute;
+  top: 50%;
+  left: 62px;
+  right: 62px;
+  height: 3px;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+  z-index: 0;
+}
+.stage-stagger-step {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  background: transparent;
+  padding: 0 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  cursor: pointer;
+}
+.stage-slot {
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: visible;
+}
+.stage-slot-top {
+  justify-content: flex-end;
+  padding-bottom: 2px;
+}
+.stage-slot-bottom {
+  justify-content: flex-start;
+  padding-top: 2px;
+}
+.stage-stem {
+  width: 1.5px;
+  height: 8px;
+  background: #cbd5e1;
+  flex-shrink: 0;
+}
+.stage-stagger-step.is-done .stage-stem {
+  background: rgba(13, 148, 136, 0.55);
+}
+.stage-stagger-step.is-current .stage-stem {
+  background: rgba(37, 99, 235, 0.7);
+}
+.stage-stagger-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #475569;
+  white-space: nowrap;
+  padding: 0 3px;
+}
+.stage-stagger-step.is-done .stage-stagger-label {
+  color: #0f766e;
+}
+.stage-stagger-step.is-current .stage-stagger-label {
+  color: #1e3a5f;
+  font-weight: 700;
+}
+.stage-stagger-desc {
+  font-size: 10px;
+  line-height: 1.25;
+  color: #94a3b8;
+  max-width: 112px;
+  width: 155%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+  pointer-events: none;
+}
+.stage-stagger-step.is-current .stage-stagger-desc {
+  color: #2563eb;
+  font-weight: 500;
+}
+.stage-stagger-step.is-done .stage-stagger-desc {
+  color: #0f766e;
+  opacity: 0.78;
+}
+.stage-stagger-step:hover .stage-node {
+  transform: scale(1.12);
+  border-color: #2563eb;
+}
+.stage-stagger-step.is-inspected .stage-node {
+  box-shadow: 0 0 0 3.5px rgba(37, 99, 235, 0.28);
+  border-color: #2563eb;
+}
+
+/* 阶段 hover 完整备注浮层 */
+.stage-hover-tip {
+  position: fixed;
+  z-index: 1500;
+  width: 270px;
+  max-width: calc(100vw - 24px);
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.34);
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+}
+.stage-hover-tip.is-above {
+  transform: translate(-50%, -100%);
+}
+.stage-hover-tip.is-below {
+  transform: translate(-50%, 0);
+}
+.stage-tip-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+.stage-tip-badge.is-done {
+  background: rgba(45, 212, 191, 0.2);
+  color: #5eead4;
+}
+.stage-tip-badge.is-current {
+  background: rgba(96, 165, 250, 0.26);
+  color: #93c5fd;
+}
+.stage-tip-badge.is-upcoming {
+  background: rgba(148, 163, 184, 0.22);
+  color: #cbd5e1;
+}
+
+/* 分享页授权码门禁卡片 */
+.share-gate-wrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+.share-gate-card {
+  width: 100%;
+  max-width: 420px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 28px 24px 24px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
+  text-align: center;
+}
+.share-gate-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #1e3a5f 0%, #2563eb 100%);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12px;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.28);
+}
+
+/* 全员操作日志行 */
+.audit-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #fff;
+}

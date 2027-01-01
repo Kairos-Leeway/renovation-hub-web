@@ -6,13 +6,13 @@ import { resolveCurrentStageIndex } from '../stages.js'
 const props = defineProps({
   stages: { type: Array, default: () => [] },
   currentStage: { type: String, default: '' },
-  readonly: { type: Boolean, default: false },
-  compact: { type: Boolean, default: false }
+  readonly: { type: Boolean, default: false }
 })
 const emit = defineEmits(['select', 'configure', 'apply-default'])
 
 const collapsed = ref(false)
 const inspectedKey = ref('')
+const hoverInfo = ref(null) // { stage, idx, state, x, y, placement }
 
 const curIdx = computed(() => resolveCurrentStageIndex(props.stages, props.currentStage))
 const activeStage = computed(() => curIdx.value >= 0 ? props.stages[curIdx.value] : null)
@@ -39,6 +39,12 @@ function stepState(idx) {
   return 'upcoming'
 }
 
+function stateLabel(state) {
+  if (state === 'done') return '已完成'
+  if (state === 'current') return '当前阶段'
+  return '待开始'
+}
+
 function onStepClick(stage) {
   if (props.readonly) {
     inspectedKey.value = inspectedKey.value === stage.key ? '' : stage.key
@@ -47,11 +53,40 @@ function onStepClick(stage) {
   emit('select', stage)
 }
 
+function onStepEnter(e, stage, idx) {
+  const el = e.currentTarget
+  if (!el) return
+  const nodeEl = el.querySelector('.stage-node') || el
+  const rect = nodeEl.getBoundingClientRect()
+  const vw = window.innerWidth
+  const centerX = Math.min(vw - 150, Math.max(150, rect.left + rect.width / 2))
+  // 上方节点（偶数步）把气泡放在节点下方空白区，下方节点（奇数步）放在节点上方空白区
+  const placeBelow = idx % 2 === 1
+  hoverInfo.value = {
+    stage,
+    idx,
+    state: stepState(idx),
+    x: centerX,
+    y: placeBelow ? rect.bottom + 10 : rect.top - 10,
+    placement: placeBelow ? 'below' : 'above'
+  }
+}
+
+function onStepLeave() {
+  hoverInfo.value = null
+}
+
+const lineTrackStyle = computed(() => {
+  const n = Math.max(2, props.stages.length)
+  const inset = `calc(28px + (100% - 56px) / ${n * 2})`
+  return { left: inset, right: inset }
+})
+
 const hasAnyDesc = computed(() => props.stages.some(s => s.desc && String(s.desc).trim()))
 </script>
 
 <template>
-  <!-- 完整时间轴步骤条（甲方与施工方统一视觉，完整展示各阶段备注） -->
+  <!-- 上下错落时间轴步骤条（甲方与施工方统一视觉，hover 显示完整备注） -->
   <div v-if="stages.length || !readonly" class="card stage-card" :class="{ 'is-collapsed': collapsed }">
     <div class="stage-card-head" :style="collapsed ? 'margin-bottom:0' : ''">
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; flex:1">
@@ -61,7 +96,7 @@ const hasAnyDesc = computed(() => props.stages.some(s => s.desc && String(s.desc
           <span v-if="activeStage" class="stage-active-pill">
             第 {{ curIdx + 1 }}/{{ stages.length }} 步 · {{ activeStage.name }}
           </span>
-          <span v-else class="badge badge-slate">{{ readonly ? '尚未开始' : '尚未开始（点击下方步骤选择）' }}</span>
+          <span v-else class="badge badge-slate">{{ readonly ? '尚未开始' : '尚未开始（点击任意步骤选择）' }}</span>
           <span v-if="collapsed && activeStage?.desc" class="small muted stage-active-desc">{{ activeStage.desc }}</span>
         </template>
       </div>
@@ -80,7 +115,7 @@ const hasAnyDesc = computed(() => props.stages.some(s => s.desc && String(s.desc
           type="button"
           class="btn btn-sm"
           style="padding:3px 8px; font-size:11.5px"
-          @click="collapsed = !collapsed"
+          @click="collapsed = !collapsed; hoverInfo = null"
         >
           <component :is="collapsed ? ChevronDown : ChevronUp" :size="13" />
           {{ collapsed ? '展开' : '收起' }}
@@ -94,26 +129,48 @@ const hasAnyDesc = computed(() => props.stages.some(s => s.desc && String(s.desc
       </div>
 
       <template v-else>
-        <div class="stage-scroll">
-          <div class="stage-track">
-            <div class="stage-line">
+        <div class="stage-scroll" @scroll="hoverInfo = null">
+          <div class="stage-stagger-track">
+            <div class="stage-stagger-line" :style="lineTrackStyle">
               <div class="stage-line-fill" :style="{ width: lineFillPct + '%' }" />
             </div>
             <button
               v-for="(s, idx) in stages"
               :key="s.key"
               type="button"
-              class="stage-step is-clickable"
-              :class="['is-' + stepState(idx), { 'is-inspected': readonly && inspectedKey === s.key }]"
-              :title="readonly ? (s.desc || s.name) + '（点击查看完整备注）' : `${s.desc ? s.desc + ' — ' : ''}点击切换为当前阶段`"
+              class="stage-stagger-step"
+              :class="[
+                'is-' + stepState(idx),
+                idx % 2 === 1 ? 'is-up' : 'is-down',
+                { 'is-inspected': readonly && inspectedKey === s.key }
+              ]"
               @click="onStepClick(s)"
+              @mouseenter="onStepEnter($event, s, idx)"
+              @mouseleave="onStepLeave"
             >
+              <!-- 上半区：偶数步（2/4/6...）显示文字 -->
+              <div class="stage-slot stage-slot-top">
+                <template v-if="idx % 2 === 1">
+                  <span class="stage-stagger-label">{{ s.name }}</span>
+                  <span v-if="s.desc" class="stage-stagger-desc">{{ s.desc }}</span>
+                  <span class="stage-stem" />
+                </template>
+              </div>
+
+              <!-- 中心节点圆圈 -->
               <span class="stage-node">
                 <Check v-if="stepState(idx) === 'done'" :size="12" />
                 <span v-else class="num">{{ idx + 1 }}</span>
               </span>
-              <span class="stage-label">{{ s.name }}</span>
-              <span v-if="s.desc" class="stage-node-desc">{{ s.desc }}</span>
+
+              <!-- 下半区：奇数步（1/3/5...）显示文字 -->
+              <div class="stage-slot stage-slot-bottom">
+                <template v-if="idx % 2 === 0">
+                  <span class="stage-stem" />
+                  <span class="stage-stagger-label">{{ s.name }}</span>
+                  <span v-if="s.desc" class="stage-stagger-desc">{{ s.desc }}</span>
+                </template>
+              </div>
             </button>
           </div>
         </div>
@@ -129,11 +186,34 @@ const hasAnyDesc = computed(() => props.stages.some(s => s.desc && String(s.desc
             <span v-else-if="inspectedIdx < curIdx" class="badge badge-green" style="margin-left:6px; font-size:10px; padding:1px 6px">已完成</span>
             <span class="muted" style="margin-left:8px">{{ inspectedStage.desc || '暂无备注说明' }}</span>
           </div>
-          <span v-if="readonly" class="small muted" style="font-size:11px; flex-shrink:0; white-space:nowrap">
-            点击任意步骤查看备注
+          <span class="small muted" style="font-size:11px; flex-shrink:0; white-space:nowrap">
+            {{ readonly ? '悬停/点击查看完整备注' : '悬停看备注 · 点击切换阶段' }}
           </span>
         </div>
       </template>
     </template>
+
+    <!-- 悬停完整备注浮层（Teleport 至 body 避免被容器裁切） -->
+    <Teleport to="body">
+      <div
+        v-if="hoverInfo"
+        class="stage-hover-tip"
+        :class="'is-' + hoverInfo.placement"
+        :style="{ left: hoverInfo.x + 'px', top: hoverInfo.y + 'px' }"
+      >
+        <div style="display:flex; align-items:center; gap:6px; margin-bottom:4px">
+          <strong style="font-size:12.5px; color:#fff">
+            {{ hoverInfo.idx + 1 }}. {{ hoverInfo.stage.name }}
+          </strong>
+          <span
+            class="stage-tip-badge"
+            :class="'is-' + hoverInfo.state"
+          >{{ stateLabel(hoverInfo.state) }}</span>
+        </div>
+        <div style="font-size:11.5px; color:#e2e8f0; line-height:1.5; white-space:normal; word-break:break-word">
+          {{ hoverInfo.stage.desc || '暂无备注说明' }}
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>

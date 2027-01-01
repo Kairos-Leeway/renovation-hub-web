@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
-import { X, Plus, Trash2, Copy, Share2, Lock, Eye, EyeOff, CheckCircle2, ArrowUp, ArrowDown, RotateCcw, Activity } from 'lucide-vue-next'
+import { X, Plus, Trash2, Copy, Share2, Lock, Eye, EyeOff, CheckCircle2, ArrowUp, ArrowDown, RotateCcw, Activity, KeyRound, ScrollText } from 'lucide-vue-next'
 import { api } from '../api.js'
 import { askConfirm } from '../confirm.js'
 
@@ -32,7 +32,7 @@ const props = defineProps({
   groups: { type: Array, default: () => [] },
   templates: { type: Array, default: () => [] }
 })
-const emit = defineEmits(['close', 'notify'])
+const emit = defineEmits(['close', 'notify', 'open-audit'])
 
 const shares = ref([])
 const loading = ref(false)
@@ -93,7 +93,14 @@ async function toggleAcks(s) {
 const formTitle = ref('')
 const formExpireDays = ref(0)
 const formRecentDays = ref(7)
+const formAccessCode = ref('')
 const formGroups = ref([])
+function randomAccessCode() {
+  const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'
+  let out = ''
+  for (let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)]
+  formAccessCode.value = out
+}
 const formColumns = ref([])
 const formAckStatuses = ref([])
 const newAckLabel = ref('')
@@ -188,6 +195,8 @@ function startCreate() {
   formTitle.value = ''
   formExpireDays.value = 30
   formRecentDays.value = 7
+  formAccessCode.value = ''
+  randomAccessCode()
   formGroups.value = [...props.groups.map(g => g.code), DOCS_GROUP_CODE]
   formColumns.value = [...allColKeys.value]
   formAckStatuses.value = cloneDefaultAckStatuses()
@@ -200,6 +209,7 @@ function startEdit(s) {
   formTitle.value = s.title
   formExpireDays.value = 0
   formRecentDays.value = s.recentDays ?? 7
+  formAccessCode.value = s.accessCode || ''
   formGroups.value = s.allowGroups?.length
     ? [...s.allowGroups]
     : [...props.groups.map(g => g.code), DOCS_GROUP_CODE]
@@ -241,6 +251,7 @@ async function save() {
       allowColumns: formColumns.value,
       expireDays: Number(formExpireDays.value || 0),
       recentDays: Math.min(90, Math.max(0, Number(formRecentDays.value ?? 7))),
+      accessCode: formAccessCode.value.trim(),
       ackStatuses: formAckStatuses.value.filter(s => s.label && s.label.trim()),
       enabled: true
     }
@@ -292,11 +303,14 @@ function shareUrl(token) {
   return `${window.location.origin}/?share=${encodeURIComponent(token)}`
 }
 
-async function copyLink(token) {
-  const url = shareUrl(token)
+async function copyLink(s) {
+  const url = shareUrl(s.token)
+  const text = s.accessCode
+    ? `${s.title}\n查看链接：${url}\n访问授权码：${s.accessCode}\n（进入后填写你的称呼和授权码即可只读查看，操作会自动记录）`
+    : url
   try {
-    await navigator.clipboard.writeText(url)
-    emit('notify', '已复制只读分享链接', 'success')
+    await navigator.clipboard.writeText(text)
+    emit('notify', s.accessCode ? '已复制链接与授权码' : '已复制只读分享链接', 'success')
   } catch {
     emit('notify', '链接：' + url, 'info')
   }
@@ -333,6 +347,14 @@ async function copyLink(token) {
                 <option :value="30">30 天</option>
                 <option :value="90">90 天</option>
               </select>
+            </div>
+            <div class="form-field full">
+              <label>访问授权码（留空 = 免授权码；填写后对方需输入授权码与称呼才能查看）</label>
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap">
+                <input v-model="formAccessCode" placeholder="如：8866 或点右侧随机生成" style="width:210px; font-family:monospace; letter-spacing:0.08em" />
+                <button type="button" class="btn btn-sm" @click="randomAccessCode"><KeyRound :size="12" /> 随机生成</button>
+                <button v-if="formAccessCode" type="button" class="btn btn-sm" @click="formAccessCode = ''">清空（免码）</button>
+              </div>
             </div>
             <div class="form-field full">
               <label>最近更新提醒范围（0 = 关闭高亮与提醒）</label>
@@ -430,11 +452,16 @@ async function copyLink(token) {
           </div>
         </div>
 
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap">
           <span class="small muted">共 {{ shares.length }} 条分享链接</span>
-          <button v-if="!showForm" class="btn btn-sm btn-primary" @click="startCreate">
-            <Plus :size="14" /> 新建分享链接
-          </button>
+          <div style="display:flex; gap:6px">
+            <button class="btn btn-sm" @click="$emit('open-audit', null)">
+              <ScrollText :size="13" /> 全员操作日志
+            </button>
+            <button v-if="!showForm" class="btn btn-sm btn-primary" @click="startCreate">
+              <Plus :size="14" /> 新建分享链接
+            </button>
+          </div>
         </div>
 
         <div v-if="loading" class="small muted" style="padding:20px; text-align:center">加载中...</div>
@@ -446,6 +473,10 @@ async function copyLink(token) {
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
               <strong style="font-size:14px">{{ s.title }}</strong>
               <span class="badge" :class="s.enabled ? 'badge-green' : 'badge-slate'">{{ s.enabled ? '启用中' : '已停用' }}</span>
+              <span v-if="s.accessCode" class="badge badge-blue" style="display:inline-flex; align-items:center; gap:3px; font-family:monospace">
+                <Lock :size="10" /> 授权码 {{ s.accessCode }}
+              </span>
+              <span v-else class="badge badge-slate">免授权码</span>
               <span v-if="(viewersByLink[String(s.id)]?.onlineCount || 0) > 0" class="badge badge-green" style="display:inline-flex; align-items:center; gap:4px">
                 <span class="viewer-dot" style="width:6px; height:6px" /> 在线 {{ viewersByLink[String(s.id)].onlineCount }}
               </span>
@@ -463,7 +494,10 @@ async function copyLink(token) {
                 <button class="btn btn-sm" :class="{ 'btn-primary': expandedAckId === s.id }" @click="toggleAcks(s)">
                   <CheckCircle2 :size="12" /> 确认记录
                 </button>
-                <button class="btn btn-sm btn-primary" @click="copyLink(s.token)"><Copy :size="12" /> 复制链接</button>
+                <button class="btn btn-sm" @click="$emit('open-audit', s)">
+                  <ScrollText :size="12" /> 操作日志
+                </button>
+                <button class="btn btn-sm btn-primary" @click="copyLink(s)"><Copy :size="12" /> {{ s.accessCode ? '复制链接+码' : '复制链接' }}</button>
                 <button class="btn btn-sm" @click="startEdit(s)">改权限</button>
                 <button class="btn btn-sm btn-icon" :title="s.enabled ? '停用' : '启用'" @click="toggleEnabled(s)">
                   <component :is="s.enabled ? EyeOff : Eye" :size="13" />
@@ -486,7 +520,7 @@ async function copyLink(token) {
                     <span class="viewer-dot" style="width:5.5px; height:5.5px" /> 在线
                   </span>
                   <span v-else class="badge badge-slate" style="font-size:10.5px">离线</span>
-                  <strong class="num small" style="color:#0f172a">{{ v.ip }}</strong>
+                  <strong class="num small" style="color:#0f172a">{{ v.visitorName ? `${v.visitorName}（${v.ip}）` : v.ip }}</strong>
                   <span class="small muted">{{ v.device }}</span>
                   <span v-if="v.activeTabName" class="badge badge-blue" style="font-size:10px">{{ v.activeTabName }}</span>
                   <span class="small muted num" style="margin-left:auto">

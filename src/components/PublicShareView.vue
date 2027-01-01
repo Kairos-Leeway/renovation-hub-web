@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { Lock, Image as ImageIcon, ExternalLink, Search, LayoutGrid, List, FileSpreadsheet, FileText, FileCode, Paperclip, Clock, X, FolderOpen, Eye, Download, Navigation, Link2, Check, Undo2, RefreshCw, BellRing } from 'lucide-vue-next'
+import { Lock, Image as ImageIcon, ExternalLink, Search, LayoutGrid, List, FileSpreadsheet, FileText, FileCode, Paperclip, Clock, X, FolderOpen, Eye, Download, Navigation, Link2, Check, Undo2, RefreshCw, BellRing, KeyRound, LogOut, User } from 'lucide-vue-next'
 import { api, fmtMoney, fmtDiff, fileUrl, downloadUrl } from '../api.js'
 import { getListColumns, getColRawValue, isNativeFieldKey, resolveCellHref, formatLinkLabel, formatExtraValue, statusBadgeClass, isRecentlyUpdated, sortRecentFirst, formatDateTime, formatRelativeTime, RECENT_DAYS } from '../templateUtils.js'
 import Lightbox from './Lightbox.vue'
@@ -15,6 +15,56 @@ const loading = ref(true)
 const errorMsg = ref('')
 const data = ref(null)
 const activeCode = ref('')
+const AUTH_STORE_KEY = `reno_share_auth_${props.token}`
+const VISITOR_STORE_KEY = `reno_share_visitor_${props.token}`
+const shareAuthToken = ref((() => { try { return localStorage.getItem(AUTH_STORE_KEY) || '' } catch { return '' } })())
+const visitorName = ref((() => { try { return localStorage.getItem(VISITOR_STORE_KEY) || '' } catch { return '' } })())
+const gateCode = ref('')
+const gateName = ref(visitorName.value)
+const gateError = ref('')
+const gateLoading = ref(false)
+const isLocked = computed(() => Boolean(data.value?.locked))
+
+function saveShareAuth(tokenVal, nameVal) {
+  shareAuthToken.value = tokenVal || ''
+  visitorName.value = (nameVal || '').trim()
+  try {
+    if (shareAuthToken.value) localStorage.setItem(AUTH_STORE_KEY, shareAuthToken.value)
+    else localStorage.removeItem(AUTH_STORE_KEY)
+    if (visitorName.value) localStorage.setItem(VISITOR_STORE_KEY, visitorName.value)
+    else localStorage.removeItem(VISITOR_STORE_KEY)
+  } catch {}
+}
+
+async function submitShareAuth() {
+  if (!gateCode.value.trim()) {
+    gateError.value = '请输入访问授权码'
+    return
+  }
+  gateLoading.value = true
+  gateError.value = ''
+  try {
+    const res = await api.verifyPublicShareAuth(props.token, {
+      accessCode: gateCode.value.trim(),
+      visitorName: gateName.value.trim()
+    })
+    saveShareAuth(res.authToken || '', res.visitorName || gateName.value.trim())
+    gateCode.value = ''
+    await loadInitialShare()
+  } catch (e) {
+    gateError.value = e.message || '授权码校验失败'
+  } finally {
+    gateLoading.value = false
+  }
+}
+
+function exitShareAuth() {
+  clearInterval(pollTimer)
+  pollTimer = null
+  saveShareAuth('', '')
+  gateName.value = ''
+  loadInitialShare()
+}
 const VIEW_MODE_KEY = 'reno_share_view_mode'
 const savedViewMode = (() => {
   try {
@@ -265,7 +315,12 @@ async function ackItem(it, statusKey, checkedArg = undefined) {
   const stDef = ackStatuses.value.find(s => s.key === statusKey)
   const stLabel = stDef?.label || statusKey
   try {
-    const res = await api.ackPublicShareItem(props.token, { itemId: it.id, status: statusKey, checked })
+    const res = await api.ackPublicShareItem(props.token, {
+      itemId: it.id,
+      status: statusKey,
+      checked,
+      visitorName: visitorName.value
+    }, shareAuthToken.value)
     if (data.value) {
       const nextAcks = { ...(data.value.itemAcks || {}) }
       if (res?.cleared || !(res?.statuses?.length)) {
@@ -279,8 +334,7 @@ async function ackItem(it, statusKey, checkedArg = undefined) {
     if (checked) {
       liveChanges.value = liveChanges.value.filter(c => c.itemId !== it.id)
     }
-    // 同步一次最新版本避免下次轮询重复触发
-    api.getPublicShareVersion(props.token, activeCode.value).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
+    api.getPublicShareVersion(props.token, activeCode.value, shareAuthToken.value, visitorName.value).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
   } catch (e) {
     showShareToast(e.message || '标记失败')
   } finally {
@@ -292,15 +346,14 @@ async function unackItem(it) {
   if (!it?.id || ackPendingKey.value) return
   ackPendingKey.value = `${it.id}:CLEAR`
   try {
-    await api.unackPublicShareItem(props.token, it.id)
+    await api.unackPublicShareItem(props.token, it.id, shareAuthToken.value)
     if (data.value && data.value.itemAcks) {
       const nextAcks = { ...data.value.itemAcks }
       delete nextAcks[String(it.id)]
       data.value = { ...data.value, itemAcks: nextAcks }
     }
     showShareToast(`已清空「${it.name}」的状态标记`)
-    // 同步一次最新版本避免下次轮询重复触发
-    api.getPublicShareVersion(props.token, activeCode.value).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
+    api.getPublicShareVersion(props.token, activeCode.value, shareAuthToken.value, visitorName.value).then(v => { if (v?.version) lastVersion = v.version }).catch(() => {})
   } catch (e) {
     showShareToast(e.message || '清空失败')
   } finally {
@@ -342,7 +395,14 @@ async function silentReloadShare(triggerDiff = true) {
   refreshing.value = true
   try {
     const prev = data.value
-    const res = await api.getPublicShare(props.token, activeCode.value)
+    const res = await api.getPublicShare(props.token, activeCode.value, shareAuthToken.value, visitorName.value)
+    if (res?.locked) {
+      data.value = res
+      clearInterval(pollTimer)
+      pollTimer = null
+      saveShareAuth('', visitorName.value)
+      return
+    }
     data.value = res
     lastVersion = res.version || ''
     lastCheckedAt.value = new Date()
@@ -374,15 +434,20 @@ async function silentReloadShare(triggerDiff = true) {
 }
 
 async function checkShareVersion() {
-  if (document.hidden || !data.value || refreshing.value) return
+  if (document.hidden || !data.value || isLocked.value || refreshing.value) return
   try {
-    const res = await api.getPublicShareVersion(props.token, activeCode.value)
+    const res = await api.getPublicShareVersion(props.token, activeCode.value, shareAuthToken.value, visitorName.value)
     lastCheckedAt.value = new Date()
     pollError.value = false
     if (res?.version && res.version !== lastVersion) {
       await silentReloadShare(true)
     }
-  } catch {
+  } catch (e) {
+    if (String(e?.message || '').includes('授权码')) {
+      saveShareAuth('', visitorName.value)
+      loadInitialShare()
+      return
+    }
     pollError.value = true
   }
 }
@@ -554,30 +619,45 @@ function attType(att) {
   return 'other'
 }
 
-onMounted(async () => {
+async function loadInitialShare() {
   loading.value = true
+  errorMsg.value = ''
   try {
-    const res = await api.getPublicShare(props.token, activeCode.value)
+    const res = await api.getPublicShare(props.token, activeCode.value, shareAuthToken.value, visitorName.value)
     data.value = res
+    if (res?.locked) {
+      clearInterval(pollTimer)
+      pollTimer = null
+      saveShareAuth('', visitorName.value)
+      if (res.houseName) {
+        baseDocTitle = `${res.houseName} · 授权验证`
+        document.title = baseDocTitle
+      }
+      return
+    }
     lastVersion = res.version || ''
     lastCheckedAt.value = new Date()
     if (res.houseName) {
       baseDocTitle = `${res.houseName} · 只读分享`
       document.title = baseDocTitle
     }
-    if (res.groups?.length) {
-      activeCode.value = res.groups[0].code
-    } else if (res.allowDocs) {
-      activeCode.value = DOCS_TAB_CODE
+    if (!activeCode.value) {
+      if (res.groups?.length) activeCode.value = res.groups[0].code
+      else if (res.allowDocs) activeCode.value = DOCS_TAB_CODE
     }
+    clearInterval(pollTimer)
     pollTimer = setInterval(checkShareVersion, POLL_INTERVAL_MS)
-    document.addEventListener('visibilitychange', handleVisibilityOrFocus)
-    window.addEventListener('focus', handleVisibilityOrFocus)
   } catch (e) {
     errorMsg.value = e.message || '分享链接已失效'
   } finally {
     loading.value = false
   }
+}
+
+onMounted(async () => {
+  await loadInitialShare()
+  document.addEventListener('visibilitychange', handleVisibilityOrFocus)
+  window.addEventListener('focus', handleVisibilityOrFocus)
 })
 
 onUnmounted(() => {
@@ -604,12 +684,15 @@ onUnmounted(() => {
         </div>
       </div>
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap">
-        <span v-if="!loading && !errorMsg" class="live-sync-pill" :class="{ 'is-error': pollError }" :title="pollError ? '暂时无法检测更新' : '每 15 秒自动检测最新改动'">
+        <span v-if="!loading && !errorMsg && !isLocked && visitorName" class="badge" style="background:rgba(255,255,255,0.12); color:#f8fafc; gap:4px; padding:3px 9px">
+          <User :size="11" /> {{ visitorName }}
+        </span>
+        <span v-if="!loading && !errorMsg && !isLocked" class="live-sync-pill" :class="{ 'is-error': pollError }" :title="pollError ? '暂时无法检测更新' : '每 15 秒自动检测最新改动'">
           <span class="live-dot" />
           <span>{{ pollError ? '连接重连中' : '实时同步' }}</span>
         </span>
         <button
-          v-if="!loading && !errorMsg"
+          v-if="!loading && !errorMsg && !isLocked"
           type="button"
           class="btn btn-sm"
           style="background:rgba(255,255,255,0.1); border-color:rgba(255,255,255,0.2); color:#e2e8f0; padding:3px 9px; font-size:11.5px"
@@ -617,6 +700,15 @@ onUnmounted(() => {
           @click="silentReloadShare(true)"
         >
           <RefreshCw :size="12" :class="{ 'spin-icon': refreshing }" /> 刷新
+        </button>
+        <button
+          v-if="!loading && !errorMsg && !isLocked && data?.hasAccessCode"
+          type="button"
+          class="btn btn-sm"
+          style="background:rgba(255,255,255,0.08); border-color:rgba(255,255,255,0.18); color:#cbd5e1; padding:3px 9px; font-size:11.5px"
+          @click="exitShareAuth"
+        >
+          <LogOut :size="12" /> 退出
         </button>
         <div v-if="data?.expiresAt" style="font-size:11.5px; color:#94a3b8; background:rgba(255,255,255,0.08); padding:3px 9px; border-radius:6px">
           有效期至 {{ String(data.expiresAt).slice(0, 10) }}
@@ -629,6 +721,32 @@ onUnmounted(() => {
     <div v-else-if="errorMsg" style="max-width:460px; margin:80px auto; padding:28px; background:#fff; border-radius:14px; border:1px solid var(--border); text-align:center; box-shadow:var(--shadow)">
       <div style="font-size:16px; font-weight:700; margin-bottom:8px">无法访问该分享</div>
       <div class="small muted">{{ errorMsg }}</div>
+    </div>
+
+    <!-- 授权码验证门禁（未通过时不暴露任何数据与甲方页面） -->
+    <div v-else-if="isLocked" class="share-gate-wrap">
+      <form class="share-gate-card" @submit.prevent="submitShareAuth">
+        <div class="share-gate-icon"><KeyRound :size="24" /></div>
+        <h2 style="margin:0 0 4px; font-size:19px; color:#0f172a">{{ data?.houseName || '装修清单' }}</h2>
+        <div v-if="data?.title" class="small muted" style="margin-bottom:14px">{{ data.title }} · 只读协作视图</div>
+        <div style="display:flex; flex-direction:column; gap:10px; text-align:left">
+          <div class="form-field">
+            <label>你的称呼 / 单位（选填，用于记录确认与操作日志）</label>
+            <input v-model="gateName" placeholder="如：张工 / 李设计师 / 家人" maxlength="40" />
+          </div>
+          <div class="form-field">
+            <label>访问授权码 *</label>
+            <input v-model="gateCode" type="password" placeholder="请输入甲方提供的授权码" autofocus autocomplete="off" style="font-family:monospace; letter-spacing:0.12em" />
+          </div>
+          <div v-if="gateError" class="small" style="color:#dc2626; font-weight:600">{{ gateError }}</div>
+          <button type="submit" class="btn btn-primary" style="width:100%; margin-top:4px; padding:10px" :disabled="gateLoading">
+            {{ gateLoading ? '验证中...' : '验证并进入只读页面' }}
+          </button>
+        </div>
+        <div class="small muted" style="margin-top:14px; font-size:11px">
+          仅可查看授权范围内的内容与标记施工进度，无甲方后台权限
+        </div>
+      </form>
     </div>
 
     <main v-else style="width:100%; max-width:100%; margin:0; padding:12px 18px 16px; flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden">

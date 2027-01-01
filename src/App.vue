@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { LayoutDashboard, Sparkles, FileText, X, Settings2, Home, FolderOpen, KeyRound, LogOut, Ticket, LayoutTemplate, Share2, ChevronDown, Check, Menu, Milestone, Eye } from 'lucide-vue-next'
+import { LayoutDashboard, Sparkles, FileText, X, Settings2, Home, FolderOpen, KeyRound, LogOut, Ticket, LayoutTemplate, Share2, ChevronDown, Check, Menu, Milestone, Eye, ScrollText } from 'lucide-vue-next'
 import { resolveMenuIcon } from './menuIcons.js'
 import { api, fmtMoney, getToken, setToken, setOnUnauthorized } from './api.js'
 import { parseExtra, evalColumnFormula } from './templateUtils.js'
@@ -20,6 +20,7 @@ import TemplateModal from './components/TemplateModal.vue'
 import ShareModal from './components/ShareModal.vue'
 import HouseModal from './components/HouseModal.vue'
 import StageModal from './components/StageModal.vue'
+import AuditLogModal from './components/AuditLogModal.vue'
 import SpendPill from './components/SpendPill.vue'
 import InviteModal from './components/InviteModal.vue'
 import Lightbox from './components/Lightbox.vue'
@@ -53,6 +54,12 @@ const templateModalVisible = ref(false)
 const shareModalVisible = ref(false)
 const houseModalVisible = ref(false)
 const stageModalVisible = ref(false)
+const auditModalVisible = ref(false)
+const auditShareLink = ref(null)
+function openAuditLog(shareLink = null) {
+  auditShareLink.value = shareLink
+  auditModalVisible.value = true
+}
 const houseMenuOpen = ref(false)
 const spendPopoverOpen = ref(false)
 const viewersPopoverOpen = ref(false)
@@ -644,6 +651,7 @@ onUnmounted(() => {
             </div>
           </div>
 
+          <button class="dock-icon-btn" title="全员操作日志" @click="openAuditLog(null)"><ScrollText :size="15" /></button>
           <button
             class="dock-icon-btn"
             style="color:#fbbf24"
@@ -693,7 +701,7 @@ onUnmounted(() => {
                   <span class="viewer-dot" />
                   <div style="flex:1; min-width:0">
                     <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap">
-                      <strong class="num" style="color:#f8fafc; font-size:12px">{{ v.ip }}</strong>
+                      <strong class="num" style="color:#f8fafc; font-size:12px">{{ v.visitorName ? `${v.visitorName}（${v.ip}）` : v.ip }}</strong>
                       <span style="color:#94a3b8; font-size:11px">{{ v.device }}</span>
                     </div>
                     <div style="color:#cbd5e1; font-size:11px; margin-top:2px; display:flex; justify-content:space-between; gap:6px">
@@ -1021,6 +1029,15 @@ onUnmounted(() => {
       :groups="groups"
       :templates="templates"
       @close="shareModalVisible = false"
+      @open-audit="s => openAuditLog(s)"
+      @notify="notify"
+    />
+    <AuditLogModal
+      :visible="auditModalVisible"
+      :house-id="activeHouseId"
+      :share-link-id="auditShareLink?.id || null"
+      :share-title="auditShareLink?.title || ''"
+      @close="auditModalVisible = false"
       @notify="notify"
     />
     <CategoryModal
