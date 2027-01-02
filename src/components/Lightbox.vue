@@ -1,7 +1,9 @@
 <script setup>
-import { ref, computed, watch, onUnmounted } from 'vue'
+import { ref, computed, watch, onUnmounted, defineAsyncComponent } from 'vue'
 import { X, Download, ExternalLink, FileSpreadsheet, FileText, FileCode, Paperclip, ZoomIn, ZoomOut, RotateCw, RotateCcw } from 'lucide-vue-next'
 import { fileUrl, downloadUrl, getToken } from '../api.js'
+
+const PdfViewer = defineAsyncComponent(() => import('./PdfViewer.vue'))
 
 const props = defineProps({ image: Object })
 defineEmits(['close'])
@@ -10,6 +12,7 @@ const loading = ref(false)
 const loadProgress = ref(0)
 const loadError = ref('')
 const pdfBlobUrl = ref('')
+const pdfBytes = ref(null)
 const sheets = ref([])
 const activeSheetIdx = ref(0)
 const textContent = ref('')
@@ -19,6 +22,7 @@ function revokePdfBlob() {
     URL.revokeObjectURL(pdfBlobUrl.value)
     pdfBlobUrl.value = ''
   }
+  pdfBytes.value = null
 }
 onUnmounted(revokePdfBlob)
 
@@ -146,8 +150,16 @@ watch(
             if (total > 0) loadProgress.value = Math.min(99, Math.round((received / total) * 100))
           }
           blob = new Blob(chunks, { type: 'application/pdf' })
+          const merged = new Uint8Array(received)
+          let offset = 0
+          for (const c of chunks) {
+            merged.set(c, offset)
+            offset += c.byteLength
+          }
+          pdfBytes.value = merged
         } else {
           const buf = await res.arrayBuffer()
+          pdfBytes.value = new Uint8Array(buf)
           blob = new Blob([buf], { type: 'application/pdf' })
         }
         loadProgress.value = 100
@@ -275,11 +287,11 @@ const activeSheet = computed(() => sheets.value[activeSheetIdx.value] || null)
               <Download :size="15" /> 下载到本地打开
             </a>
           </div>
-          <iframe
-            v-else-if="pdfBlobUrl"
-            :src="pdfBlobUrl"
-            style="width:100%; height:100%; border:none; flex:1; background:#525659"
-          ></iframe>
+          <PdfViewer
+            v-else-if="pdfBytes"
+            :data="pdfBytes"
+            :fallback-url="pdfBlobUrl"
+          />
         </template>
 
         <!-- Excel / CSV 在线表格预览 -->
