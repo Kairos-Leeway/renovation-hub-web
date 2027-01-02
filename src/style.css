@@ -1112,7 +1112,7 @@ tr:hover td { background: #f8fafc; }
     overflow: visible;
     min-height: 0;
     max-height: none;
-    padding: 6px 0 14px;
+    padding: 6px 0 28px;
     margin: 0;
   }
   .table-card-fill {
@@ -1591,9 +1591,18 @@ th {
   background: transparent;
 }
 
-@media (max-width: 820px) {
+@media (max-width: 840px) {
   .top-dock-wrap { display: none !important; }
-  .top-nav-shell .main-area { padding: calc(64px + env(safe-area-inset-top)) 12px calc(78px + env(safe-area-inset-bottom)); }
+  .app-shell.top-nav-shell {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+  .top-nav-shell .main-area {
+    height: auto;
+    overflow: visible;
+    padding: calc(64px + env(safe-area-inset-top)) 12px calc(108px + env(safe-area-inset-bottom));
+  }
 }
 @media print {
   .top-dock-wrap { display: none !important; }
@@ -4209,7 +4218,7 @@ body.reno-scroll-lock {
     font-size: 11.5px;
   }
   .share-main {
-    padding: 10px 12px calc(22px + env(safe-area-inset-bottom));
+    padding: 10px 12px calc(36px + env(safe-area-inset-bottom));
     overflow: visible;
   }
   .share-main .scroll-region {
