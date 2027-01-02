@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import { X, Download, ExternalLink, FileSpreadsheet, FileText, FileCode, Paperclip, ZoomIn, ZoomOut, RotateCw, RotateCcw } from 'lucide-vue-next'
 import { fileUrl, downloadUrl, getToken } from '../api.js'
 
@@ -7,10 +7,20 @@ const props = defineProps({ image: Object })
 defineEmits(['close'])
 
 const loading = ref(false)
+const loadProgress = ref(0)
 const loadError = ref('')
+const pdfBlobUrl = ref('')
 const sheets = ref([])
 const activeSheetIdx = ref(0)
 const textContent = ref('')
+
+function revokePdfBlob() {
+  if (pdfBlobUrl.value) {
+    URL.revokeObjectURL(pdfBlobUrl.value)
+    pdfBlobUrl.value = ''
+  }
+}
+onUnmounted(revokePdfBlob)
 
 // 图片缩放、拖拽平移与旋转
 const imgScale = ref(1)
@@ -105,6 +115,8 @@ watch(
     activeSheetIdx.value = 0
     textContent.value = ''
     loadError.value = ''
+    loadProgress.value = 0
+    revokePdfBlob()
     resetImgTransform()
     if (!att) return
 
@@ -115,7 +127,37 @@ watch(
       ? { Authorization: `Bearer ${token}` }
       : {}
 
-    if (kind === 'excel') {
+    if (kind === 'pdf') {
+      loading.value = true
+      try {
+        const res = await fetch(fetchUrl, { headers })
+        if (!res.ok) throw new Error(`读取 PDF 失败 (HTTP ${res.status})`)
+        const total = Number(res.headers.get('Content-Length') || att.fileSize || 0)
+        let blob
+        if (res.body && typeof res.body.getReader === 'function') {
+          const reader = res.body.getReader()
+          const chunks = []
+          let received = 0
+          while (true) {
+            const { done, value } = await reader.read()
+            if (done) break
+            chunks.push(value)
+            received += value.byteLength
+            if (total > 0) loadProgress.value = Math.min(99, Math.round((received / total) * 100))
+          }
+          blob = new Blob(chunks, { type: 'application/pdf' })
+        } else {
+          const buf = await res.arrayBuffer()
+          blob = new Blob([buf], { type: 'application/pdf' })
+        }
+        loadProgress.value = 100
+        pdfBlobUrl.value = URL.createObjectURL(blob)
+      } catch (e) {
+        loadError.value = e.message || 'PDF 加载失败，请点击下载到本地查看'
+      } finally {
+        loading.value = false
+      }
+    } else if (kind === 'excel') {
       loading.value = true
       try {
         const res = await fetch(fetchUrl, { headers })
@@ -208,7 +250,7 @@ const activeSheet = computed(() => sheets.value[activeSheetIdx.value] || null)
           <span v-if="image.fileSize" class="badge badge-slate" style="flex-shrink:0">{{ fmtSize(image.fileSize) }}</span>
         </div>
         <div style="display:flex; gap:6px; flex-shrink:0">
-          <a :href="resolvedUrl" target="_blank" class="btn btn-sm" style="text-decoration:none">
+          <a :href="(fileKind === 'pdf' && pdfBlobUrl) ? pdfBlobUrl : resolvedUrl" target="_blank" class="btn btn-sm" style="text-decoration:none">
             <ExternalLink :size="13" /> 新窗口
           </a>
           <a :href="resolvedDownloadUrl" :download="fileName" class="btn btn-sm btn-primary" style="text-decoration:none">
@@ -219,12 +261,26 @@ const activeSheet = computed(() => sheets.value[activeSheetIdx.value] || null)
       </div>
 
       <div style="flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; background:#f8fafc">
-        <!-- PDF 预览 -->
-        <iframe
-          v-if="fileKind === 'pdf'"
-          :src="resolvedUrl"
-          style="width:100%; height:100%; border:none; flex:1; background:#525659"
-        ></iframe>
+        <!-- PDF 预览（同源 Blob URL，绕开 COS 默认域名强制下载，保留直连高速下载） -->
+        <template v-if="fileKind === 'pdf'">
+          <div v-if="loading" style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; color:var(--text-muted)">
+            <div>正在加载 PDF{{ loadProgress > 0 ? `（${loadProgress}%）` : '...' }}</div>
+            <div style="width:min(260px, 70vw); height:6px; border-radius:999px; background:#e2e8f0; overflow:hidden">
+              <div :style="{ width: `${loadProgress || 12}%`, height: '100%', background: 'var(--primary)', transition: 'width 0.15s ease' }"></div>
+            </div>
+          </div>
+          <div v-else-if="loadError" style="padding:48px; text-align:center">
+            <p class="muted" style="margin-bottom:14px">{{ loadError }}</p>
+            <a :href="resolvedDownloadUrl" :download="fileName" class="btn btn-primary" style="text-decoration:none">
+              <Download :size="15" /> 下载到本地打开
+            </a>
+          </div>
+          <iframe
+            v-else-if="pdfBlobUrl"
+            :src="pdfBlobUrl"
+            style="width:100%; height:100%; border:none; flex:1; background:#525659"
+          ></iframe>
+        </template>
 
         <!-- Excel / CSV 在线表格预览 -->
         <template v-else-if="fileKind === 'excel'">
