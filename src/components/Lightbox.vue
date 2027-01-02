@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, watch, onUnmounted, defineAsyncComponent } from 'vue'
+import { ref, shallowRef, computed, watch, onUnmounted, defineAsyncComponent } from 'vue'
 import { X, Download, ExternalLink, FileSpreadsheet, FileText, FileCode, Paperclip, ZoomIn, ZoomOut, RotateCw, RotateCcw } from 'lucide-vue-next'
 import { fileUrl, downloadUrl, getToken } from '../api.js'
 
@@ -13,9 +13,13 @@ const loadProgress = ref(0)
 const loadError = ref('')
 const pdfBlobUrl = ref('')
 const pdfBytes = ref(null)
-const sheets = ref([])
+const sheets = shallowRef([])
 const activeSheetIdx = ref(0)
+const visibleExcelRows = ref(60)
 const textContent = ref('')
+const MAX_EXCEL_PARSE_ROWS = 200
+const MAX_EXCEL_COLS = 40
+const EXCEL_PAGE_STEP = 60
 
 function revokePdfBlob() {
   if (pdfBlobUrl.value) {
@@ -171,6 +175,7 @@ watch(
       }
     } else if (kind === 'excel') {
       loading.value = true
+      visibleExcelRows.value = EXCEL_PAGE_STEP
       try {
         const res = await fetch(fetchUrl, { headers })
         if (!res.ok) throw new Error(`读取文件失败 (HTTP ${res.status})`)
@@ -178,20 +183,59 @@ watch(
         if (!buf || buf.byteLength === 0) {
           throw new Error('文件内容为空')
         }
+        // Let the loading indicator paint before synchronous workbook parse
+        await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)))
         const XLSX = await import('xlsx')
-        const wb = XLSX.read(buf, { type: 'array', cellDates: true })
+        const wb = XLSX.read(buf, {
+          type: 'array',
+          cellDates: true,
+          cellFormula: false,
+          cellHTML: false,
+          cellNF: false,
+          cellStyles: false,
+          sheetRows: MAX_EXCEL_PARSE_ROWS
+        })
         const parsed = wb.SheetNames.map(name => {
           const ws = wb.Sheets[name]
+          const refRange = ws && ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']) : null
+          // Guard against phantom empty formatting extending to col XFD (16384)
+          if (refRange) {
+            const clampedEndRow = Math.min(refRange.e.r, refRange.s.r + MAX_EXCEL_PARSE_ROWS - 1)
+            const clampedEndCol = Math.min(refRange.e.c, refRange.s.c + MAX_EXCEL_COLS - 1)
+            if (clampedEndRow < refRange.e.r || clampedEndCol < refRange.e.c) {
+              ws['!ref'] = XLSX.utils.encode_range({
+                s: refRange.s,
+                e: { r: clampedEndRow, c: clampedEndCol }
+              })
+            }
+          }
           const rawRows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', blankrows: false })
-          const maxCols = rawRows.reduce((m, r) => Math.max(m, Array.isArray(r) ? r.length : 0), 0)
-          const rows = rawRows.slice(0, 300).map(r => {
-            const arr = Array.isArray(r) ? r.map(fmtCell) : []
-            while (arr.length < maxCols) arr.push('')
-            return arr
-          })
-          return { name, rows, totalRows: rawRows.length, maxCols }
+          // Compute true last non-empty column so trailing blank cells never bloat the DOM
+          let trueMaxCols = 0
+          for (const r of rawRows) {
+            if (!Array.isArray(r)) continue
+            for (let c = Math.min(r.length, MAX_EXCEL_COLS) - 1; c >= trueMaxCols; c--) {
+              if (r[c] !== '' && r[c] !== null && r[c] !== undefined) {
+                trueMaxCols = c + 1
+                break
+              }
+            }
+          }
+          const maxCols = Math.min(MAX_EXCEL_COLS, trueMaxCols)
+          const rows = rawRows
+            .filter(r => Array.isArray(r) && r.slice(0, maxCols).some(v => v !== '' && v !== null && v !== undefined))
+            .map(r => {
+              const arr = new Array(maxCols)
+              for (let c = 0; c < maxCols; c++) {
+                arr[c] = fmtCell(r[c])
+              }
+              return Object.freeze(arr)
+            })
+          const truncatedCols = Boolean(refRange && (refRange.e.c - refRange.s.c + 1) > MAX_EXCEL_COLS)
+          const truncatedRows = Boolean(refRange && (refRange.e.r - refRange.s.r + 1) >= MAX_EXCEL_PARSE_ROWS)
+          return Object.freeze({ name, rows: Object.freeze(rows), totalRows: rows.length, maxCols, truncatedCols, truncatedRows })
         })
-        sheets.value = parsed
+        sheets.value = Object.freeze(parsed)
         const firstNonEmpty = parsed.findIndex(s => s.rows.length > 0)
         activeSheetIdx.value = firstNonEmpty >= 0 ? firstNonEmpty : 0
       } catch (e) {
@@ -216,6 +260,13 @@ watch(
 )
 
 const activeSheet = computed(() => sheets.value[activeSheetIdx.value] || null)
+const displayedExcelRows = computed(() => {
+  const s = activeSheet.value
+  return s ? s.rows.slice(0, visibleExcelRows.value) : []
+})
+watch(activeSheetIdx, () => {
+  visibleExcelRows.value = EXCEL_PAGE_STEP
+})
 </script>
 
 <template>
@@ -315,26 +366,27 @@ const activeSheet = computed(() => sheets.value[activeSheetIdx.value] || null)
                 >{{ sh.name }} ({{ sh.totalRows }}行)</button>
               </div>
               <span v-if="activeSheet" class="small muted">
-                {{ activeSheet.totalRows > 300 ? '在线预览前 300 行，完整请下载' : `共 ${activeSheet.totalRows} 行 × ${activeSheet.maxCols} 列` }}
+                显示 {{ displayedExcelRows.length }} / {{ activeSheet.totalRows }} 行 × {{ activeSheet.maxCols }} 列{{ (activeSheet.truncatedRows || activeSheet.truncatedCols) ? '（已自动裁剪超大范围，完整请下载）' : '' }}
               </span>
             </div>
-            <div v-if="activeSheet && activeSheet.rows.length" style="flex:1; min-height:0; overflow:auto; background:#fff">
-              <table style="border-collapse:collapse; width:max-content; min-width:100%; font-size:12.5px; background:#fff">
+            <div v-if="activeSheet && activeSheet.rows.length" class="excel-preview-scroll">
+              <table class="excel-preview-table">
                 <tbody>
                   <tr
-                    v-for="(row, rIdx) in activeSheet.rows"
+                    v-for="(row, rIdx) in displayedExcelRows"
                     :key="rIdx"
-                    :style="rIdx === 0 ? 'background:#f1f5f9; font-weight:600' : ''"
+                    :class="{ 'is-head': rIdx === 0 }"
                   >
-                    <td style="border:1px solid #e2e8f0; padding:4px 8px; color:#94a3b8; text-align:right; background:#f8fafc; min-width:38px">{{ rIdx + 1 }}</td>
-                    <td
-                      v-for="(cell, cIdx) in row"
-                      :key="cIdx"
-                      style="border:1px solid #e2e8f0; padding:5px 10px; white-space:pre-wrap; max-width:360px; vertical-align:top"
-                    >{{ cell }}</td>
+                    <td class="excel-rn">{{ rIdx + 1 }}</td>
+                    <td v-for="(cell, cIdx) in row" :key="cIdx">{{ cell }}</td>
                   </tr>
                 </tbody>
               </table>
+              <div v-if="displayedExcelRows.length < activeSheet.totalRows" style="padding:12px; text-align:center; background:#f8fafc; border-top:1px solid #e2e8f0">
+                <button type="button" class="btn btn-sm" @click="visibleExcelRows += EXCEL_PAGE_STEP">
+                  再加载 {{ Math.min(EXCEL_PAGE_STEP, activeSheet.totalRows - displayedExcelRows.length) }} 行（剩余 {{ activeSheet.totalRows - displayedExcelRows.length }} 行）
+                </button>
+              </div>
             </div>
             <div v-else style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:40px; gap:12px">
               <div class="muted">当前工作表没有可预览的数据（可能为空表或受保护格式）</div>
@@ -385,3 +437,43 @@ const activeSheet = computed(() => sheets.value[activeSheetIdx.value] || null)
   </div>
   </Teleport>
 </template>
+
+<style scoped>
+.excel-preview-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: #fff;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  contain: content;
+}
+.excel-preview-table {
+  border-collapse: collapse;
+  width: max-content;
+  min-width: 100%;
+  font-size: 12.5px;
+  background: #fff;
+}
+.excel-preview-table tr.is-head {
+  background: #f1f5f9;
+  font-weight: 600;
+}
+.excel-preview-table td {
+  border: 1px solid #e2e8f0;
+  padding: 5px 10px;
+  white-space: pre-wrap;
+  max-width: 320px;
+  vertical-align: top;
+  word-break: break-word;
+}
+.excel-preview-table td.excel-rn {
+  padding: 4px 8px;
+  color: #94a3b8;
+  text-align: right;
+  background: #f8fafc;
+  min-width: 38px;
+  max-width: 56px;
+  user-select: none;
+}
+</style>
