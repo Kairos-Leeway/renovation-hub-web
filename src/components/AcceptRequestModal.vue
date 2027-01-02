@@ -268,7 +268,7 @@ async function submitRequest() {
                   style="width:48px; height:48px; border-radius:7px; overflow:hidden; border:1px solid var(--border); flex-shrink:0; cursor:pointer"
                   @click="$emit('preview', f)"
                 >
-                  <img :src="fileUrl(f.url)" :alt="f.fileName" style="width:100%; height:100%; object-fit:cover; display:block" />
+                  <img :src="fileUrl(f.url)" :alt="f.fileName" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:cover; display:block" />
                 </div>
                 <div
                   v-else

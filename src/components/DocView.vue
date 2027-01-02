@@ -323,7 +323,7 @@ async function askAiAnalyze(doc) {
               style="width:72px; height:72px; border-radius:8px; overflow:hidden; border:1px solid var(--border); flex-shrink:0; cursor:pointer"
               @click="openPreview(doc)"
             >
-              <img :src="fileUrl(doc.url)" style="width:100%; height:100%; object-fit:cover; display:block" />
+              <img :src="fileUrl(doc.url)" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:cover; display:block" />
             </div>
             <div
               v-else

@@ -1,6 +1,5 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
-import * as XLSX from 'xlsx'
 import { X, Download, ExternalLink, FileSpreadsheet, FileText, FileCode, Paperclip, ZoomIn, ZoomOut, RotateCw, RotateCcw } from 'lucide-vue-next'
 import { fileUrl, downloadUrl, getToken } from '../api.js'
 
@@ -125,6 +124,7 @@ watch(
         if (!buf || buf.byteLength === 0) {
           throw new Error('文件内容为空')
         }
+        const XLSX = await import('xlsx')
         const wb = XLSX.read(buf, { type: 'array', cellDates: true })
         const parsed = wb.SheetNames.map(name => {
           const ws = wb.Sheets[name]

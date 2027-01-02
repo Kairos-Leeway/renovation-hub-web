@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, defineAsyncComponent, onMounted, onUnmounted, nextTick } from 'vue'
 import { LayoutDashboard, Sparkles, FileText, X, Settings2, Home, FolderOpen, KeyRound, LogOut, Ticket, LayoutTemplate, Share2, ChevronDown, Check, Menu, Milestone, Eye, ScrollText } from 'lucide-vue-next'
 import { resolveMenuIcon } from './menuIcons.js'
 import { api, fmtMoney, getToken, setToken, setOnUnauthorized } from './api.js'
@@ -11,8 +11,8 @@ import DashboardView from './components/DashboardView.vue'
 import ExtCostView from './components/ExtCostView.vue'
 import DeviceView from './components/DeviceView.vue'
 import DocView from './components/DocView.vue'
-import AiView from './components/AiView.vue'
-import ReportView from './components/ReportView.vue'
+const AiView = defineAsyncComponent(() => import('./components/AiView.vue'))
+const ReportView = defineAsyncComponent(() => import('./components/ReportView.vue'))
 import ItemModal from './components/ItemModal.vue'
 import CategoryModal from './components/CategoryModal.vue'
 import GroupModal from './components/GroupModal.vue'

@@ -1070,7 +1070,7 @@ onUnmounted(() => {
                     style="width:72px; height:72px; border-radius:8px; overflow:hidden; border:1px solid var(--border); flex-shrink:0; cursor:pointer"
                     @click="openDocPreview(doc)"
                   >
-                    <img :src="fileUrl(doc.url)" :alt="doc.fileName" style="width:100%; height:100%; object-fit:cover; display:block" />
+                    <img :src="fileUrl(doc.url)" :alt="doc.fileName" loading="lazy" decoding="async" style="width:100%; height:100%; object-fit:cover; display:block" />
                   </div>
                   <div
                     v-else
